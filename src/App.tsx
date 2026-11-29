@@ -11,7 +11,7 @@ import { RecommendationsPage } from './pages/RecommendationsPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { ComparePage } from './pages/ComparePage';
 import { ReportsPage } from './pages/ReportsPage';
-import { AboutPage } from './pages/AboutPage';
+import { ForecastPage } from './pages/ForecastPage';
 import { AccountPage } from './pages/AccountPage';
 
 const AppRoutes: React.FC = () => {
@@ -61,6 +61,14 @@ const AppRoutes: React.FC = () => {
           }
         />
         <Route
+          path="/forecast"
+          element={
+            <AppShell>
+              <ForecastPage />
+            </AppShell>
+          }
+        />
+        <Route
           path="/recommendations"
           element={
             <AppShell>
@@ -89,14 +97,6 @@ const AppRoutes: React.FC = () => {
           element={
             <AppShell>
               <ReportsPage />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/about"
-          element={
-            <AppShell>
-              <AboutPage />
             </AppShell>
           }
         />

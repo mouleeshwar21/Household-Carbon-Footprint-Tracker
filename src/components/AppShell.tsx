@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   BarChart3,
-  BookOpen,
+  BrainCircuit,
   Calculator,
   FileSpreadsheet,
   GitCompare,
@@ -32,12 +32,12 @@ interface NavRouteItem {
 const RAIL_ROUTES: NavRouteItem[] = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/calculator', label: 'Calculator', icon: Calculator },
+  { to: '/forecast', label: 'ML Forecast', icon: BrainCircuit },
   { to: '/recommendations', label: 'Quick Wins', icon: Sparkles },
   { to: '/history', label: 'History', icon: History },
   { to: '/compare', label: 'Compare', icon: GitCompare },
   { to: '/reports', label: 'Reports', icon: FileSpreadsheet },
-  { to: '/about', label: 'Methodology', icon: BookOpen },
-  { to: '/account', label: 'Account', icon: UserCircle2 },
+  { to: '/account', label: 'Settings', icon: UserCircle2 },
 ];
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {

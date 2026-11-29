@@ -9,6 +9,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  Palette,
   Save,
   ShieldAlert,
   ShieldCheck,
@@ -19,6 +20,7 @@ import { useEcoTrack } from '../context/EcoTrackContext';
 import {
   CURRENCY_CONFIG,
   REGIONAL_PRESETS,
+  THEMES_CATALOG,
 } from '../utils/calculations';
 import { SECURITY_QUESTIONS } from '../utils/security';
 import { CurrencyCode, RegionId } from '../types/carbon';
@@ -33,6 +35,7 @@ export const AccountPage: React.FC = () => {
     securityQuestion,
     updateProfileFields,
     toggleUnitSystem,
+    setTheme,
     signInWithGoogle,
     signOutHousehold,
     saveSecurityRecovery,
@@ -198,7 +201,7 @@ export const AccountPage: React.FC = () => {
             Household Identity &amp; Preferences
           </p>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
-            Account &amp; Household Profile
+            Account &amp; Household Settings
           </h1>
         </div>
 
@@ -384,6 +387,57 @@ export const AccountPage: React.FC = () => {
           </button>
         </div>
       </form>
+
+      {/* Visual Atmosphere / 6-Theme Studio */}
+      <section className="bento-card rounded-2xl p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium text-[var(--text-muted)]">Visual Atmosphere</p>
+            <h3 className="text-base font-bold mt-0.5 flex items-center gap-2">
+              <Palette className="w-4 h-4 text-[var(--accent-secondary)]" />
+              <span>6-Theme Studio</span>
+            </h3>
+          </div>
+          <span className="text-xs font-mono text-[var(--text-muted)]">
+            {THEMES_CATALOG.find((t) => t.id === profile.theme)?.name}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {THEMES_CATALOG.map((t) => {
+            const active = profile.theme === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTheme(t.id)}
+                className={`p-3 rounded-xl border text-left transition-all btn-press ${
+                  active
+                    ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <div className="flex items-center gap-1.5">
+                    {t.swatches.map((hex, i) => (
+                      <span
+                        key={i}
+                        className="w-3.5 h-3.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                  {active && <Check className="w-4 h-4 text-[var(--accent-secondary)]" />}
+                </div>
+                <p className="text-xs font-bold truncate">{t.name}</p>
+                <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
+                  {t.description}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Password & Security: Shown ONLY for email/password accounts (never Google Sign-In or Demo).
           Security question setup appears ONCE only if missing, and auto-dismisses as soon as saved. */}

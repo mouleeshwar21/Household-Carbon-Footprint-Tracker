@@ -88,6 +88,30 @@ export const AboutPage: React.FC = () => {
           Rooftop solar net-metering reduces gross grid electricity demand linearly by your configured offset percentage.
         </p>
       </section>
+
+      <section className="bento-card rounded-2xl p-6 space-y-3 text-sm text-[var(--text-secondary)] leading-relaxed">
+        <h2 className="text-lg font-bold text-[var(--text-primary)]">
+          4. Machine Learning Forecasting Pipeline
+        </h2>
+        <p>
+          Historical household audits are preprocessed into an 8-feature vector covering electricity demand,
+          cooking fuels, motor fuels, air travel, water &amp; waste volume, clean-tech offsets, time step, and
+          seasonal harmonic encoding (<span className="font-mono text-xs">sin(2πm/12)</span>). Missing optional
+          activity fields are zero-imputed, numeric scales are normalized via Min-Max [0–1] and Z-score standardization,
+          and extreme anomalies are checked using Interquartile Range (IQR) fences.
+        </p>
+        <p>
+          Three regression algorithms are trained and benchmarked using Leave-One-Out Cross-Validation (R², RMSE,
+          MAE, and Accuracy %):{' '}
+          <strong className="text-[var(--text-primary)]">Random Forest Regressor</strong> (25-tree bagged CART
+          ensemble with feature subsampling),{' '}
+          <strong className="text-[var(--text-primary)]">Decision Tree Regressor</strong> (interpretable variance-reduction
+          split rules), and{' '}
+          <strong className="text-[var(--text-primary)]">Linear Regression</strong> (Ridge L2-regularized ordinary least
+          squares). The lowest-RMSE model generates next-month forecasts, consumption tier classifications, and
+          targeted abatement priorities.
+        </p>
+      </section>
     </div>
   );
 };

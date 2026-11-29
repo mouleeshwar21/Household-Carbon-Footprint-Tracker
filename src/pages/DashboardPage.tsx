@@ -5,18 +5,12 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  Check,
+  BrainCircuit,
   Eye,
-  Flame,
-  Fuel,
-  Globe2,
   Minus,
-  Palette,
   Plus,
   Sparkles,
-  SunMedium,
   Trash2,
-  Users,
   Zap,
 } from 'lucide-react';
 import { useEcoTrack } from '../context/EcoTrackContext';
@@ -24,18 +18,17 @@ import {
   PARIS_TARGET_PER_PERSON_KG,
   QUICK_WINS_CATALOG,
   REGIONAL_PRESETS,
-  THEMES_CATALOG,
   computeAuditBreakdown,
   formatCurrencyFromUsd,
   formatMass,
 } from '../utils/calculations';
+import { runHouseholdMLPipeline } from '../utils/mlModels';
 import { AnimatedCounter } from '../components/AnimatedCounter';
 import { EmissionGoalSummary } from '../components/charts/EmissionGoalSummary';
 import { EmissionDonutChart } from '../components/charts/EmissionDonutChart';
 import { MonthlyTrendChart } from '../components/charts/MonthlyTrendChart';
-import { DailyTipWidget } from '../components/DailyTipWidget';
 import { AuditInspectModal } from '../components/AuditInspectModal';
-import { CarbonAudit, RegionId } from '../types/carbon';
+import { CarbonAudit } from '../types/carbon';
 import heroBotanicalHome from '../assets/images/hero_botanical_home_1794720795128.jpg';
 import ecoAvatarHousehold from '../assets/images/eco_avatar_household_1794720793438.jpg';
 
@@ -46,11 +39,8 @@ export const DashboardPage: React.FC = () => {
     activeAudit,
     previousAudit,
     setActiveMonth,
-    updateProfileFields,
-    upsertAudit,
     quickAdjustStream,
     deleteAuditWithUndo,
-    setTheme,
   } = useEcoTrack();
 
   const [viewMode, setViewMode] = useState<'bento' | 'capsule'>('bento');
@@ -106,20 +96,21 @@ export const DashboardPage: React.FC = () => {
       100
     : 0;
 
+  const mlSummary = useMemo(
+    () =>
+      runHouseholdMLPipeline(
+        audits,
+        profile.regionId,
+        profile.members,
+        profile.solarOffsetPct,
+        1
+      ),
+    [audits, profile.members, profile.regionId, profile.solarOffsetPct]
+  );
+  const bestMlModel = mlSummary.models[mlSummary.bestModelId];
+
   const displayFactor = profile.unitSystem === 'metric' ? 1 : 2.20462262;
   const massUnit = profile.unitSystem === 'metric' ? 'kg' : 'lbs';
-
-  const handleAdjustMembers = (delta: number) => {
-    const next = Math.min(25, Math.max(1, profile.members + delta));
-    updateProfileFields({ members: next });
-    void upsertAudit({ ...activeAudit, members: next });
-  };
-
-  const handleBumpSolar = (delta: number) => {
-    const next = Math.min(100, Math.max(0, profile.solarOffsetPct + delta));
-    updateProfileFields({ solarOffsetPct: next });
-    void upsertAudit({ ...activeAudit, solarOffsetPct: next });
-  };
 
   const recentAudits = [...audits].reverse().slice(0, 5);
   const topQuickWins = QUICK_WINS_CATALOG.slice(0, 3);
@@ -347,7 +338,7 @@ export const DashboardPage: React.FC = () => {
       {viewMode === 'bento' ? (
         <section className="grid grid-cols-1 md:grid-cols-12 gap-4">
           {/* Hero Banner */}
-          <div className="md:col-span-7 bento-card rounded-2xl overflow-hidden relative min-h-[250px] flex flex-col justify-between p-6 text-white bg-[#132a26]">
+          <div className="md:col-span-8 bento-card rounded-2xl overflow-hidden relative min-h-[250px] flex flex-col justify-between p-6 text-white bg-[#132a26]">
             {!heroImgFailed && (
               <img
                 src={heroBotanicalHome}
@@ -390,71 +381,6 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Household Members +/- & Solar Offset +10% */}
-          <div className="md:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bento-card rounded-2xl p-5 flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[var(--text-muted)]">Household Size</span>
-                <Users className="w-4 h-4 text-[var(--accent-secondary)]" />
-              </div>
-              <div className="my-4">
-                <AnimatedCounter value={profile.members} className="text-4xl font-extrabold" />
-                <p className="text-xs text-[var(--text-muted)] mt-1">
-                  Residents sharing footprint
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleAdjustMembers(-1)}
-                  className="flex-1 h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] hover:border-[var(--border-strong)] flex items-center justify-center btn-press"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAdjustMembers(1)}
-                  className="flex-1 h-9 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-contrast)] flex items-center justify-center btn-press"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="bento-card rounded-2xl p-5 flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[var(--text-muted)]">Rooftop Solar</span>
-                <SunMedium className="w-4 h-4 text-amber-500" />
-              </div>
-              <div className="my-4">
-                <AnimatedCounter
-                  value={profile.solarOffsetPct}
-                  suffix="%"
-                  className="text-4xl font-extrabold text-amber-500"
-                />
-                <p className="text-xs text-[var(--text-muted)] mt-1">
-                  Grid kWh offset active
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleBumpSolar(-10)}
-                  className="px-3 h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-xs font-mono font-semibold btn-press"
-                >
-                  -10%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleBumpSolar(10)}
-                  className="flex-1 h-9 rounded-xl bg-amber-500 text-slate-950 text-xs font-mono font-bold btn-press"
-                >
-                  +10% Offset
-                </button>
-              </div>
-            </div>
-          </div>
-
           {/* Deep Dark-Forest Trend Card */}
           <div className="md:col-span-4 bento-card rounded-2xl p-6 bg-[#132a26] text-white border-emerald-400/20 flex flex-col justify-between">
             <div className="flex items-center justify-between">
@@ -482,38 +408,8 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Regional Grid & Peak Driver */}
-          <div className="md:col-span-4 bento-card rounded-2xl p-6 flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[var(--text-muted)]">Regional Grid Factor</span>
-              <Globe2 className="w-4 h-4 text-[var(--accent-secondary)]" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                Active Electricity Grid Preset
-              </label>
-              <select
-                value={profile.regionId}
-                onChange={(e) => updateProfileFields({ regionId: e.target.value as RegionId })}
-                className="w-full h-10 px-3 rounded-xl bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] text-sm font-medium"
-              >
-                {Object.values(REGIONAL_PRESETS).map((reg) => (
-                  <option key={reg.id} value={reg.id}>
-                    {reg.name} ({reg.gridKgPerKwh} kg/kWh)
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
-              <span className="text-[var(--text-muted)]">Source Benchmark</span>
-              <span className="font-mono font-medium">
-                {REGIONAL_PRESETS[profile.regionId].sourceLabel}
-              </span>
-            </div>
-          </div>
-
           {/* 1.5°C Potential Sphere Card */}
-          <div className="md:col-span-4 bento-card rounded-2xl p-6 flex flex-col justify-between items-center text-center">
+          <div className="md:col-span-5 bento-card rounded-2xl p-6 flex flex-col justify-between items-center text-center">
             <p className="text-xs font-medium text-[var(--text-muted)] self-start">
               Paris 1.5°C Alignment Sphere
             </p>
@@ -533,7 +429,7 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {/* Billing Cycle Navigator + 7-Day Strip */}
-          <div className="md:col-span-6 bento-card rounded-2xl p-6 flex flex-col justify-between gap-4">
+          <div className="md:col-span-7 bento-card rounded-2xl p-6 flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-medium text-[var(--text-muted)]">Billing Cycle Navigator</p>
@@ -579,54 +475,6 @@ export const DashboardPage: React.FC = () => {
               </strong>{' '}
               / day
             </p>
-          </div>
-
-          {/* 6-Theme Studio Switcher */}
-          <div className="md:col-span-6 bento-card rounded-2xl p-6 flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-[var(--text-muted)]">Visual Atmosphere</p>
-                <h3 className="text-base font-bold mt-0.5 flex items-center gap-2">
-                  <Palette className="w-4 h-4 text-[var(--accent-secondary)]" />
-                  <span>6-Theme Studio</span>
-                </h3>
-              </div>
-              <span className="text-xs font-mono text-[var(--text-muted)]">
-                {THEMES_CATALOG.find((t) => t.id === profile.theme)?.name}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {THEMES_CATALOG.map((t) => {
-                const active = profile.theme === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTheme(t.id)}
-                    className={`p-2.5 rounded-xl border text-left transition-all btn-press ${
-                      active
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] hover:border-[var(--border-strong)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <div className="flex items-center gap-1">
-                        {t.swatches.map((hex, i) => (
-                          <span
-                            key={i}
-                            className="w-3 h-3 rounded-full border border-black/15"
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
-                      </div>
-                      {active && <Check className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />}
-                    </div>
-                    <p className="text-xs font-semibold truncate">{t.name}</p>
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </section>
       ) : (
@@ -693,7 +541,7 @@ export const DashboardPage: React.FC = () => {
         <EmissionDonutChart computation={computation} unitSystem={profile.unitSystem} />
       </section>
 
-      {/* Trend Chart + Daily Habit Checklist */}
+      {/* Trend Chart + ML Next-Month Forecast Summary */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7">
           <MonthlyTrendChart
@@ -702,8 +550,59 @@ export const DashboardPage: React.FC = () => {
             members={profile.members}
           />
         </div>
-        <div className="lg:col-span-5">
-          <DailyTipWidget />
+
+        <div className="lg:col-span-5 bento-card rounded-2xl p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-[var(--text-muted)]">
+                Predictive ML Forecasting
+              </p>
+              <h3 className="text-lg font-bold tracking-tight flex items-center gap-2 mt-0.5">
+                <BrainCircuit className="w-4 h-4 text-[var(--accent-secondary)]" />
+                <span>Next-Month Prediction</span>
+              </h3>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs text-[var(--text-muted)]">
+              Best Fit: <strong className="text-[var(--text-primary)]">{bestMlModel.shortName}</strong>{' '}
+              · {bestMlModel.accuracyPct}% accuracy (R² {bestMlModel.r2.toFixed(2)})
+            </p>
+            <div className="mt-2 flex items-baseline gap-2.5">
+              <AnimatedCounter
+                value={bestMlModel.nextMonthKg * displayFactor}
+                decimals={1}
+                suffix={` ${massUnit}`}
+                className="text-3xl font-extrabold text-[var(--text-primary)]"
+              />
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                ({bestMlModel.consumptionLevel} Consumption)
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-[var(--border-subtle)] text-xs">
+            {(['randomForest', 'decisionTree', 'linearRegression'] as const).map((id) => {
+              const model = mlSummary.models[id];
+              return (
+                <div
+                  key={id}
+                  className="flex items-center justify-between py-1.5 px-3 rounded-xl bg-[var(--bg-surface-alt)]"
+                >
+                  <span className="font-medium text-[var(--text-secondary)]">
+                    {model.shortName}
+                  </span>
+                  <span className="font-mono tabular-nums font-bold">
+                    {formatMass(model.nextMonthKg, profile.unitSystem)}{' '}
+                    <span className="text-[11px] font-normal text-[var(--text-muted)]">
+                      ({model.accuracyPct}%)
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 

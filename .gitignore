@@ -9,4 +9,6 @@ coverage/
 .data/
 target/
 CarbonFootprintTracker/target/
+java-port/target/
 .aistudio/
+.vscode/

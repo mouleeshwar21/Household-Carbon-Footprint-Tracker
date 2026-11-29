@@ -41,7 +41,7 @@ export const OpeningCurtainReveal: React.FC = () => {
               <div className="relative w-28 h-28 rounded-full border border-[#fcd34d]/45 bg-[#132a26]/80 shadow-[0_0_50px_rgba(252,211,77,0.22)] flex flex-col items-center justify-center gap-1">
                 <Leaf className="w-6 h-6 text-[#fcd34d]" />
                 <span className="font-mono text-[11px] tracking-[0.18em] text-[#fcd34d] font-semibold">
-                  SEAL
+                  SEAL · V22
                 </span>
               </div>
             </div>
