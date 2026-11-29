@@ -217,7 +217,7 @@ export const THEMES_CATALOG: ThemeMeta[] = [
   },
   {
     id: 'v22-blue-white',
-    name: 'V22 Blue & White',
+    name: 'Ocean Blue & White',
     mode: 'light',
     description: 'Crisp sapphire & frosted porcelain glass',
     swatches: ['#f3f7fc', '#1d4ed8', '#ffffff'],

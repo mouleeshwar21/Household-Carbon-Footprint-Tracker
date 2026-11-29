@@ -18,7 +18,7 @@ export interface AppThemeConfig {
 export const APP_THEMES: Record<AppThemeId, AppThemeConfig> = {
   sapphire: {
     id: 'sapphire',
-    name: 'V22 Blue & White',
+    name: 'Ocean Blue & White',
     tagline: 'Glowing Blue Accents & Frosted White Glass',
     isDark: false,
     swatches: ['#e8f1ff', '#1e3a8a', '#3b82f6'],
@@ -47,7 +47,7 @@ export const APP_THEMES: Record<AppThemeId, AppThemeConfig> = {
   sage: {
     id: 'sage',
     name: 'Botanical Sage',
-    tagline: 'V22 Soft Mint & Forest Teal',
+    tagline: 'Soft Mint & Forest Teal',
     isDark: false,
     swatches: ['#e6ece9', '#132a26', '#10b981'],
     chartPrimary: '#059669',
