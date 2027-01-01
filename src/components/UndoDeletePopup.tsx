@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, Trash2, X } from 'lucide-react';
 import { MonthlyAuditRecord, carbonApi } from '../services/carbonApi';
-import { playUiSound } from '../utils/soundEffects';
 
 interface UndoDeletePopupProps {
   deletedRecord: MonthlyAuditRecord | null;
@@ -40,7 +39,6 @@ export const UndoDeletePopup: React.FC<UndoDeletePopupProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        playUiSound('ding');
         onUndo();
       }
     };
@@ -76,10 +74,7 @@ export const UndoDeletePopup: React.FC<UndoDeletePopupProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => {
-              playUiSound('ding');
-              onUndo();
-            }}
+            onClick={onUndo}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-gray-950 rounded-xl transition-all whitespace-nowrap shrink-0 animate-undo-pulse"
           >
             <RotateCcw className="w-3.5 h-3.5" />

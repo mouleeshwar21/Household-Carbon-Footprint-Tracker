@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   RadialBarChart,
   RadialBar,
@@ -130,71 +131,76 @@ export const EmissionGoalSummary: React.FC<EmissionGoalSummaryProps> = ({
   return (
     <section
       aria-labelledby="goal-suite-heading"
-      className="v22-card rounded-[24px] p-6"
+      className="v22-card v22-shimmer rounded-[24px] p-6"
+      style={{ '--reveal-delay': '320ms' } as React.CSSProperties}
     >
       {/* Header & Target Presets */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-6 border-b border-current/10">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b v22-divider">
         <div>
-          <div className="flex items-center gap-2 text-xs opacity-65 mb-1">
-            <span>Decarbonization Target Suite</span>
-            <span aria-hidden="true">·</span>
-            <span>Monthly Cap Governance</span>
-          </div>
-          <h2 id="goal-suite-heading" className="text-lg font-bold">
-            Monthly Reduction Goal & Pathway Alignment
+          <p className="text-xs v22-muted">Monthly reduction target</p>
+          <h2 id="goal-suite-heading" className="text-base font-bold tracking-tight mt-0.5">
+            Goal progress &amp; Paris pathway
           </h2>
         </div>
 
         {/* Target Presets Segmented Control */}
-        <div className="flex flex-wrap items-center gap-1.5 v22-subcard p-1 rounded-xl">
+        <div className="flex flex-wrap items-center gap-1 v22-subcard p-1 rounded-xl self-start">
           {(
             [
-              { id: 'modest_10', label: '-10% Modest' },
-              { id: 'standard_15', label: '-15% Standard' },
-              { id: 'paris_25', label: '-25% Paris-Aligned' },
-              { id: 'custom', label: 'Custom Cap' },
+              { id: 'modest_10', label: '−10%' },
+              { id: 'standard_15', label: '−15%' },
+              { id: 'paris_25', label: 'Paris 1.5°C' },
+              { id: 'custom', label: 'Custom' },
             ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handlePresetSelect(item.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                goalSettings.preset === item.id
-                  ? 'bg-emerald-500 text-[#04130f] shadow-xs'
-                  : 'opacity-70 hover:opacity-100'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          ).map((item) => {
+            const active = goalSettings.preset === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handlePresetSelect(item.id)}
+                className={`relative px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  active ? 'text-[var(--text-primary-btn)]' : 'v22-muted hover:opacity-100'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="goalPresetPill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-lg v22-btn-primary shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* Main Grid: Radial Progress Left + Composed Pathway Chart Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6 items-center">
-        <div className="lg:col-span-5 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-current/10 pb-6 lg:pb-0 lg:pr-8">
+        <div className="lg:col-span-5 flex flex-col justify-between border-b lg:border-b-0 lg:border-r v22-divider pb-6 lg:pb-0 lg:pr-8">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium opacity-75">
-              Cap Completion Score
+            <span className="text-xs font-medium v22-muted">
+              Cap alignment
             </span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => adjustCustomCap(-15)}
                 aria-label="Decrease monthly carbon cap"
-                className="p-1.5 rounded-lg v22-subcard hover:opacity-80 transition-opacity"
+                className="w-7 h-7 rounded-lg v22-subcard hover:opacity-80 flex items-center justify-center"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
-              <span className="font-mono tabular-nums text-xs font-bold px-2">
-                Cap: {formatEmissionMass(targetCapKg, unitSystem, locale)} {unitShort}
+              <span className="font-mono tabular-nums text-xs font-semibold px-2">
+                {formatEmissionMass(targetCapKg, unitSystem, locale)} {unitShort}
               </span>
               <button
                 type="button"
                 onClick={() => adjustCustomCap(15)}
                 aria-label="Increase monthly carbon cap"
-                className="p-1.5 rounded-lg v22-subcard hover:opacity-80 transition-opacity"
+                className="w-7 h-7 rounded-lg v22-subcard hover:opacity-80 flex items-center justify-center"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -206,9 +212,9 @@ export const EmissionGoalSummary: React.FC<EmissionGoalSummaryProps> = ({
               <RadialBarChart
                 cx="50%"
                 cy="50%"
-                innerRadius="68%"
+                innerRadius="70%"
                 outerRadius="92%"
-                barSize={16}
+                barSize={14}
                 data={radialData}
                 startAngle={210}
                 endAngle={-30}
@@ -223,34 +229,38 @@ export const EmissionGoalSummary: React.FC<EmissionGoalSummaryProps> = ({
                   background={{ fill: theme.chartGrid }}
                   dataKey="value"
                   cornerRadius={8}
+                  isAnimationActive={true}
+                  animationBegin={220}
+                  animationDuration={850}
+                  animationEasing="ease-out"
                 />
               </RadialBarChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
-              <span className="font-mono tabular-nums text-3xl font-bold">
+              <span className="font-mono tabular-nums text-3xl font-bold tracking-tight">
                 {rawProgressPct}%
               </span>
-              <span className="text-xs opacity-65 mt-0.5">
-                {netProjectedKg <= targetCapKg ? 'Target Cap Achieved' : 'Pathway Progress'}
+              <span className="text-xs v22-muted mt-0.5">
+                {netProjectedKg <= targetCapKg ? 'Target achieved' : 'Of monthly cap'}
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 pt-4 border-t border-current/10 text-left">
+          <div className="grid grid-cols-3 gap-3 pt-4 border-t v22-divider text-left">
             <div>
-              <div className="text-xs opacity-65">Monthly Cap</div>
+              <div className="text-xs v22-muted">Cap</div>
               <div className="font-mono tabular-nums text-sm font-bold mt-0.5">
                 {formatEmissionMass(targetCapKg, unitSystem, locale)} {unitShort}
               </div>
             </div>
             <div>
-              <div className="text-xs opacity-65">Net Projected</div>
-              <div className="font-mono tabular-nums text-sm font-bold text-emerald-500 mt-0.5">
+              <div className="text-xs v22-muted">Projected</div>
+              <div className="font-mono tabular-nums text-sm font-bold v22-accent-text mt-0.5">
                 {formatEmissionMass(netProjectedKg, unitSystem, locale)} {unitShort}
               </div>
             </div>
             <div>
-              <div className="text-xs opacity-65">Remaining Gap</div>
+              <div className="text-xs v22-muted">Remaining</div>
               <div className="font-mono tabular-nums text-sm font-bold mt-0.5">
                 {remainingReductionNeededKg > 0
                   ? `${formatEmissionMass(remainingReductionNeededKg, unitSystem, locale)} ${unitShort}`
@@ -276,30 +286,53 @@ export const EmissionGoalSummary: React.FC<EmissionGoalSummaryProps> = ({
               <button
                 type="button"
                 onClick={() => setPathwayView('trajectory')}
-                className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative px-3 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   pathwayView === 'trajectory'
-                    ? 'bg-emerald-500 text-[#04130f] shadow-xs'
-                    : 'opacity-70 hover:opacity-100'
+                    ? 'text-[var(--text-primary-btn)]'
+                    : 'v22-muted hover:opacity-100'
                 }`}
               >
-                Trajectory View
+                {pathwayView === 'trajectory' && (
+                  <motion.span
+                    layoutId="pathwayViewPill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-lg v22-btn-primary shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">Trajectory View</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPathwayView('budget')}
-                className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative px-3 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   pathwayView === 'budget'
-                    ? 'bg-emerald-500 text-[#04130f] shadow-xs'
-                    : 'opacity-70 hover:opacity-100'
+                    ? 'text-[var(--text-primary-btn)]'
+                    : 'v22-muted hover:opacity-100'
                 }`}
               >
-                Category Budget View
+                {pathwayView === 'budget' && (
+                  <motion.span
+                    layoutId="pathwayViewPill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-lg v22-btn-primary shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">Category Budget View</span>
               </button>
             </div>
           </div>
 
           <div className="h-64 w-full">
-            {pathwayView === 'trajectory' ? (
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={pathwayView}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className="h-full w-full"
+              >
+                {pathwayView === 'trajectory' ? (
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={trajectoryData}
@@ -398,7 +431,9 @@ export const EmissionGoalSummary: React.FC<EmissionGoalSummaryProps> = ({
                   />
                 </ComposedChart>
               </ResponsiveContainer>
-            )}
+                )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </div>

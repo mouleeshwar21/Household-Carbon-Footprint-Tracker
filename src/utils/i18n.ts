@@ -80,7 +80,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, TranslationKeys> = {
     registerHousehold: 'Register Household',
   },
   es: {
-    brandName: 'TerraLedger',
+    brandName: 'EcoTrack',
     navDashboard: 'Panel',
     navCalculator: 'Calculadora',
     navRecommendations: 'Acciones',
@@ -110,7 +110,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, TranslationKeys> = {
     registerHousehold: 'Registrar Hogar',
   },
   fr: {
-    brandName: 'TerraLedger',
+    brandName: 'EcoTrack',
     navDashboard: 'Tableau de bord',
     navCalculator: 'Calculateur',
     navRecommendations: 'Actions',
@@ -140,7 +140,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, TranslationKeys> = {
     registerHousehold: 'Créer un Foyer',
   },
   hi: {
-    brandName: 'TerraLedger',
+    brandName: 'EcoTrack',
     navDashboard: 'डैशबोर्ड',
     navCalculator: 'कैलकुलेटर',
     navRecommendations: 'त्वरित उपाय',
@@ -170,7 +170,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, TranslationKeys> = {
     registerHousehold: 'परिवार पंजीकृत करें',
   },
   ar: {
-    brandName: 'TerraLedger',
+    brandName: 'EcoTrack',
     navDashboard: 'لوحة التحكم',
     navCalculator: 'الحاسبة',
     navRecommendations: 'حلول سريعة',
@@ -200,7 +200,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, TranslationKeys> = {
     registerHousehold: 'تسجيل منزل جديد',
   },
   pt: {
-    brandName: 'TerraLedger',
+    brandName: 'EcoTrack',
     navDashboard: 'Painel',
     navCalculator: 'Calculadora',
     navRecommendations: 'Ações Rápidas',
@@ -230,7 +230,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, TranslationKeys> = {
     registerHousehold: 'Cadastrar Residência',
   },
   zh: {
-    brandName: 'TerraLedger',
+    brandName: 'EcoTrack',
     navDashboard: '仪表盘',
     navCalculator: '碳计算器',
     navRecommendations: '减排速赢',

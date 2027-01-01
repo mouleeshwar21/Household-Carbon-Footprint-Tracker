@@ -1,130 +1,60 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { EcoTrackProvider, useEcoTrack } from './context/EcoTrackContext';
-import { OpeningCurtainReveal } from './components/OpeningCurtainReveal';
-import { AppStartAnimation } from './components/AppStartAnimation';
-import { AppShell } from './components/AppShell';
-import { LoginPage } from './pages/LoginPage';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
+import { CarbonProvider, useCarbon } from './context/CarbonContext';
+import { AppLayout } from './components/AppLayout';
+import { LandingPage } from './pages/LandingPage';
+import { AboutMethodologyPage } from './pages/AboutMethodologyPage';
+import { AuthSetupPage } from './pages/AuthSetupPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { CalculatorPage } from './pages/CalculatorPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { ComparePage } from './pages/ComparePage';
 import { ReportsPage } from './pages/ReportsPage';
-import { ForecastPage } from './pages/ForecastPage';
-import { AccountPage } from './pages/AccountPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
-const AppRoutes: React.FC = () => {
-  const { authReady, isAuthenticated } = useEcoTrack();
-
-  if (!authReady) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-        <p className="font-mono text-sm text-[var(--text-muted)]">Initializing EcoTrack...</p>
-      </div>
-    );
-  }
-
-  return (
-    <>
-      <AppStartAnimation />
-      <OpeningCurtainReveal />
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<LoginPage />} />
-
-        <Route
-          path="/"
-          element={
-            isAuthenticated ? (
-              <Navigate to="/dashboard" replace />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route
-          path="/dashboard"
-          element={
-            <AppShell>
-              <DashboardPage />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/calculator"
-          element={
-            <AppShell>
-              <CalculatorPage />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/forecast"
-          element={
-            <AppShell>
-              <ForecastPage />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/recommendations"
-          element={
-            <AppShell>
-              <RecommendationsPage />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/history"
-          element={
-            <AppShell>
-              <HistoryPage />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/compare"
-          element={
-            <AppShell>
-              <ComparePage />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/reports"
-          element={
-            <AppShell>
-              <ReportsPage />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/account"
-          element={
-            isAuthenticated ? (
-              <AppShell>
-                <AccountPage />
-              </AppShell>
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-
-        <Route path="*" element={<Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />} />
-      </Routes>
-    </>
-  );
+const HomeEntryRoute: React.FC = () => {
+  const { isAuthenticated } = useCarbon();
+  return isAuthenticated ? <DashboardPage /> : <AuthSetupPage />;
 };
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <EcoTrackProvider>
-        <AppRoutes />
-      </EcoTrackProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <CarbonProvider>
+          <BrowserRouter>
+            <AppLayout>
+              <Routes>
+                <Route path="/" element={<HomeEntryRoute />} />
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/welcome" element={<LandingPage />} />
+                <Route path="/about" element={<AboutMethodologyPage />} />
+                <Route path="/login" element={<AuthSetupPage />} />
+                <Route path="/register" element={<AuthSetupPage />} />
+                <Route path="/verify-email" element={<AuthSetupPage />} />
+                <Route path="/verify-phone" element={<AuthSetupPage />} />
+                <Route path="/forgot-password" element={<AuthSetupPage />} />
+                <Route path="/reset-password" element={<AuthSetupPage />} />
+                <Route path="/calculator" element={<CalculatorPage />} />
+                <Route path="/recommendations" element={<RecommendationsPage />} />
+                <Route path="/history" element={<HistoryPage />} />
+                <Route path="/compare" element={<ComparePage />} />
+                <Route path="/reports" element={<ReportsPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </AppLayout>
+          </BrowserRouter>
+        </CarbonProvider>
+      </MotionConfig>
+    </ErrorBoundary>
   );
 }

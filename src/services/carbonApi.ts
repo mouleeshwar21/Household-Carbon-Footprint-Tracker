@@ -303,6 +303,27 @@ export function createSeededRecords(
   });
 }
 
+function hydrateAuditRecord(
+  record: MonthlyAuditRecord,
+  unitSystem: UnitSystem
+): MonthlyAuditRecord {
+  const hasCompleteResult =
+    Boolean(record.result?.streams) &&
+    Boolean(record.result?.scopes) &&
+    Array.isArray(record.result?.scopeList) &&
+    record.result.scopeList.length === 3 &&
+    Boolean(record.result?.offsets);
+
+  if (hasCompleteResult) {
+    return record;
+  }
+
+  return {
+    ...record,
+    result: calculateHouseholdFootprint(record.inputs, unitSystem),
+  };
+}
+
 export const carbonApi = {
   getAccountsRegistry(): Record<string, StoredAccountEntry> {
     try {
@@ -381,15 +402,10 @@ export const carbonApi = {
       if (raw) {
         const parsed = JSON.parse(raw) as MonthlyAuditRecord[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          // Ensure streams are computed on every record
+          // Recompute any cached records missing newer fields (streams, scopes, scopeList, offsets)
           const prof = this.getProfile();
           return parsed
-            .map((r) => ({
-              ...r,
-              result: r.result?.streams
-                ? r.result
-                : calculateHouseholdFootprint(r.inputs, prof.unitSystem),
-            }))
+            .map((r) => hydrateAuditRecord(r, prof.unitSystem))
             .sort((a, b) => a.month.localeCompare(b.month));
         }
       }
@@ -607,15 +623,26 @@ export const carbonApi = {
         ...entry.profile,
         isGuest: false,
       };
+      const hydratedRecords = (entry.records || [])
+        .map((r) => hydrateAuditRecord(r, signedInProfile.unitSystem))
+        .sort((a, b) => a.month.localeCompare(b.month));
+      const finalRecords =
+        hydratedRecords.length > 0
+          ? hydratedRecords
+          : createSeededRecords(
+              signedInProfile.country,
+              signedInProfile.members,
+              signedInProfile.unitSystem
+            );
       localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(signedInProfile));
-      this.saveRecords(entry.records);
-      this.saveDraftInputs(entry.records[entry.records.length - 1].inputs);
+      this.saveRecords(finalRecords);
+      this.saveDraftInputs(finalRecords[finalRecords.length - 1].inputs);
       try {
         sessionStorage.setItem(STORAGE_KEYS.WELCOME_SEEN, 'true');
       } catch {
         // ignore
       }
-      return { profile: signedInProfile, records: entry.records };
+      return { profile: signedInProfile, records: finalRecords };
     }
     throw new Error(
       'No household account found with that email. Please register a new account or use 1-Click Demo.'

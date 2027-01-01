@@ -23,7 +23,6 @@ import {
 } from '../utils/calculations';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { CategoryBadge } from '../components/ui/CategoryBadge';
-import { playUiSound } from '../utils/soundEffects';
 
 const SUBTITLE_TEXT =
   'Track 8 daily household activities. See your real CO₂ footprint. Get personalized actions to cut it — in under 60 seconds.';
@@ -54,7 +53,6 @@ export const LandingPage: React.FC = () => {
   const unitShort = profile.unitSystem === 'imperial' ? 'lbs CO₂e' : 'kg CO₂e';
 
   const handleDemoClick = () => {
-    playUiSound('ding');
     loginDemo();
     navigate('/dashboard');
   };
@@ -131,10 +129,7 @@ export const LandingPage: React.FC = () => {
                 type="button"
                 whileHover={{ scale: 1.03, y: -2 }}
                 whileTap={{ scale: 0.97 }}
-                onClick={() => {
-                  playUiSound('click');
-                  navigate('/calculator');
-                }}
+                onClick={() => navigate('/calculator')}
                 className="inline-flex items-center gap-2.5 px-6 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-[#04130f] font-extrabold text-sm shadow-[0_0_35px_rgba(16,185,129,0.5)] transition-all cursor-pointer"
               >
                 <Calculator className="w-4 h-4" />
@@ -146,10 +141,7 @@ export const LandingPage: React.FC = () => {
                 type="button"
                 whileHover={{ scale: 1.03, y: -2 }}
                 whileTap={{ scale: 0.97 }}
-                onClick={() => {
-                  playUiSound('click');
-                  navigate('/about');
-                }}
+                onClick={() => navigate('/about')}
                 className="inline-flex items-center gap-2.5 px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white font-bold text-sm transition-all cursor-pointer"
               >
                 <BookOpen className="w-4 h-4 text-amber-300" />
@@ -278,11 +270,11 @@ export const LandingPage: React.FC = () => {
             <Globe2 className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-extrabold">
-              🌍 <AnimatedCounter value={48920} decimals={0} durationMs={1100} />
+            <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums">
+              <AnimatedCounter value={48920} decimals={0} durationMs={1100} />
             </div>
             <div className="text-xs opacity-70 font-medium mt-0.5">
-              Households tracked across 9 regional electricity grids
+              Households modeled across 9 regional electricity grids
             </div>
           </div>
         </div>
@@ -292,11 +284,11 @@ export const LandingPage: React.FC = () => {
             <Leaf className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
-              🌱 <AnimatedCounter value={1842500} decimals={0} durationMs={1300} /> kg
+            <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+              <AnimatedCounter value={1842500} decimals={0} durationMs={1300} /> kg
             </div>
             <div className="text-xs opacity-70 font-medium mt-0.5">
-              CO₂e reduced through adopted household Quick Wins
+              CO₂e reduction potential identified through Quick Wins
             </div>
           </div>
         </div>
@@ -306,11 +298,11 @@ export const LandingPage: React.FC = () => {
             <FileCheck2 className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-extrabold">
-              📊 <AnimatedCounter value={194310} decimals={0} durationMs={1200} />
+            <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums">
+              <AnimatedCounter value={194310} decimals={0} durationMs={1200} />
             </div>
             <div className="text-xs opacity-70 font-medium mt-0.5">
-              Certified IPCC-grade monthly carbon audits generated
+              Monthly emission summaries generated
             </div>
           </div>
         </div>
@@ -330,8 +322,7 @@ export const LandingPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {[
             {
-              step: '01',
-              emoji: '📊',
+              step: '1',
               title: 'Input',
               desc: 'Enter your monthly electricity, LPG cooking gas, petrol, diesel, flights, PNG, water & waste usage using zero-latency sliders.',
               icon: BarChart3,
@@ -340,23 +331,21 @@ export const LandingPage: React.FC = () => {
               path: '/calculator',
             },
             {
-              step: '02',
-              emoji: '🔬',
+              step: '2',
               title: 'Calculate',
-              desc: 'Our IPCC-grade engine computes your exact CO₂ footprint, per-capita intensity, peak category driver, and 167 kg Paris 1.5°C score.',
+              desc: 'Our IPCC-based engine computes your CO₂e footprint, per-capita intensity, top driver, and 167 kg Paris 1.5°C score.',
               icon: Microscope,
               accent: '#10B981',
-              actionLabel: 'Inspect IPCC Methodology →',
+              actionLabel: 'Inspect Methodology →',
               path: '/about',
             },
             {
-              step: '03',
-              emoji: '🎯',
+              step: '3',
               title: 'Act',
-              desc: 'Get personalized zero-cost and low-cost interventions with ₹/USD savings and tree-planting equivalents to slash your emissions.',
+              desc: 'Get prioritized zero-cost and low-cost actions with bill savings and tree-absorption equivalents.',
               icon: Target,
               accent: '#06B6D4',
-              actionLabel: 'Explore Quick Wins Engine →',
+              actionLabel: 'Explore Actions →',
               path: '/recommendations',
             },
           ].map((card, i) => {
@@ -368,14 +357,13 @@ export const LandingPage: React.FC = () => {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.08, type: 'spring', stiffness: 220, damping: 22 }}
-                whileHover={{ y: -6 }}
-                className="v22-card rounded-[26px] p-6 flex flex-col justify-between space-y-4 border-l-4"
-                style={{ borderLeftColor: card.accent }}
+                whileHover={{ y: -4 }}
+                className="v22-card rounded-[24px] p-6 flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg v22-subcard">
-                      STEP {card.step}
+                    <span className="font-mono text-xs font-semibold v22-muted">
+                      Step {card.step}
                     </span>
                     <div
                       className="w-10 h-10 rounded-2xl flex items-center justify-center"
@@ -384,9 +372,7 @@ export const LandingPage: React.FC = () => {
                       <Icon className="w-5 h-5" />
                     </div>
                   </div>
-                  <h3 className="text-xl font-extrabold">
-                    {card.emoji} {card.title}
-                  </h3>
+                  <h3 className="text-xl font-bold">{card.title}</h3>
                   <p className="text-xs opacity-75 leading-relaxed">{card.desc}</p>
                 </div>
 
@@ -504,7 +490,7 @@ export const LandingPage: React.FC = () => {
                             : 'v22-subcard hover:opacity-90'
                         }`}
                       >
-                        {isSelected ? 'Active Region ✓' : 'Activate Grid'}
+                        {isSelected ? 'Active' : 'Use grid'}
                       </button>
                     </td>
                   </tr>

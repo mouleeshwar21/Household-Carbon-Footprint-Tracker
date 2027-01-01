@@ -1,548 +1,978 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Save, Sparkles } from 'lucide-react';
-import { useEcoTrack } from '../context/EcoTrackContext';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'motion/react';
 import {
-  ActivityInputs,
-  CurrencyCode,
-  RegionId,
-  StreamKey,
-} from '../types/carbon';
+  Check,
+  Save,
+  Sparkles,
+  SlidersHorizontal,
+  Info,
+  Eye,
+  X,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import { useCarbon } from '../context/CarbonContext';
 import {
-  CURRENCY_CONFIG,
-  PARIS_TARGET_PER_PERSON_KG,
-  REGIONAL_PRESETS,
-  STREAM_META,
-  computeAuditBreakdown,
-  formatMass,
-  fromDisplayAmount,
-  toDisplayAmount,
+  ActivityInputsMetric,
+  ActivityStreamKey,
+  STREAM_KEYS,
+  STREAM_METADATA,
+  REGION_GRID_PRESETS,
+  calculateHouseholdFootprint,
+  fromDisplayUnit,
+  toDisplayUnit,
+  formatEmissionMass,
+  formatCurrency,
 } from '../utils/calculations';
-import { AnimatedCounter } from '../components/AnimatedCounter';
+import { QUICK_WINS_CATALOG } from '../utils/quickWins';
+import { AnimatedCounter } from '../components/ui/AnimatedCounter';
+import { STREAM_ICON_MAP, CategoryBadge } from '../components/ui/CategoryBadge';
+import {
+  BENTO_EASE,
+  bentoCardVariants,
+  bentoContainerVariants,
+  shimmerDelayStyle,
+} from '../components/ui/bentoMotion';
 
-type FilterTab = 'all' | 'energy' | 'mobility' | 'waterWaste';
+type ArchetypeLevel = 'minimal' | 'moderate' | 'heavy';
 
-interface StreamInputConfig {
-  field: keyof ActivityInputs;
-  stream: StreamKey;
-  kind: 'kwh' | 'mass' | 'liquidFuel' | 'distance' | 'gasVol' | 'waterVol';
-  maxMetric: number;
-  stepMetric: number;
-  group: FilterTab;
-}
-
-const STREAM_INPUTS: StreamInputConfig[] = [
-  { field: 'electricityKwh', stream: 'electricity', kind: 'kwh', maxMetric: 1500, stepMetric: 5, group: 'energy' },
-  { field: 'lpgKg', stream: 'lpg', kind: 'mass', maxMetric: 60, stepMetric: 0.5, group: 'energy' },
-  { field: 'pngM3', stream: 'png', kind: 'gasVol', maxMetric: 120, stepMetric: 1, group: 'energy' },
-  { field: 'petrolL', stream: 'petrol', kind: 'liquidFuel', maxMetric: 250, stepMetric: 1, group: 'mobility' },
-  { field: 'dieselL', stream: 'diesel', kind: 'liquidFuel', maxMetric: 250, stepMetric: 1, group: 'mobility' },
-  { field: 'airTravelKm', stream: 'airTravel', kind: 'distance', maxMetric: 12000, stepMetric: 50, group: 'mobility' },
-  { field: 'waterM3', stream: 'water', kind: 'waterVol', maxMetric: 80, stepMetric: 1, group: 'waterWaste' },
-  { field: 'wasteKg', stream: 'waste', kind: 'mass', maxMetric: 150, stepMetric: 1, group: 'waterWaste' },
-];
+const STREAM_INPUT_CONFIG: Record<
+  ActivityStreamKey,
+  {
+    field: keyof ActivityInputsMetric;
+    conversion:
+      | 'kwh'
+      | 'mass'
+      | 'liquidFuel'
+      | 'distance'
+      | 'naturalGas'
+      | 'waterVolume';
+    maxSlider: number;
+    step: number;
+    archetypes: Record<ArchetypeLevel, { value: number; label: string; desc: string }>;
+  }
+> = {
+  electricity: {
+    field: 'electricityKwh',
+    conversion: 'kwh',
+    maxSlider: 1500,
+    step: 10,
+    archetypes: {
+      minimal: { value: 130, label: 'Minimal', desc: 'Fans + LEDs (~130 kWh)' },
+      moderate: { value: 280, label: 'Moderate', desc: 'Fridge + 1 AC (~280 kWh)' },
+      heavy: { value: 680, label: 'Heavy', desc: 'Multi-AC / High load (~680 kWh)' },
+    },
+  },
+  cookingGas: {
+    field: 'lpgKg',
+    conversion: 'mass',
+    maxSlider: 60,
+    step: 0.5,
+    archetypes: {
+      minimal: { value: 7, label: 'Minimal', desc: '0.5 cylinder (~7 kg)' },
+      moderate: { value: 14.2, label: 'Standard', desc: '1 LPG cylinder (14.2 kg)' },
+      heavy: { value: 28.4, label: 'Large Family', desc: '2 LPG cylinders (28.4 kg)' },
+    },
+  },
+  petrol: {
+    field: 'petrolLitres',
+    conversion: 'liquidFuel',
+    maxSlider: 300,
+    step: 2,
+    archetypes: {
+      minimal: { value: 15, label: 'Light Two-Wheeler', desc: '~15 L/mo' },
+      moderate: { value: 55, label: 'Mixed Commute', desc: '~55 L/mo' },
+      heavy: { value: 140, label: 'Daily Car Driver', desc: '~140 L/mo' },
+    },
+  },
+  diesel: {
+    field: 'dieselLitres',
+    conversion: 'liquidFuel',
+    maxSlider: 250,
+    step: 2,
+    archetypes: {
+      minimal: { value: 0, label: 'None', desc: 'No diesel car (0 L)' },
+      moderate: { value: 40, label: 'Occasional SUV', desc: '~40 L/mo' },
+      heavy: { value: 120, label: 'Highway Commute', desc: '~120 L/mo' },
+    },
+  },
+  airTravel: {
+    field: 'aviationKm',
+    conversion: 'distance',
+    maxSlider: 6000,
+    step: 50,
+    archetypes: {
+      minimal: { value: 0, label: 'Ground Only', desc: 'No flights this month' },
+      moderate: { value: 600, label: 'Short Domestic', desc: '~600 km/mo avg' },
+      heavy: { value: 2400, label: 'Frequent Flyer', desc: '~2,400 km/mo' },
+    },
+  },
+  naturalGas: {
+    field: 'naturalGasM3',
+    conversion: 'naturalGas',
+    maxSlider: 150,
+    step: 1,
+    archetypes: {
+      minimal: { value: 6, label: 'Stove Only', desc: '~6 SCM/mo' },
+      moderate: { value: 20, label: 'Kitchen + Geyser', desc: '~20 SCM/mo' },
+      heavy: { value: 55, label: 'Winter Heating', desc: '~55 SCM/mo' },
+    },
+  },
+  water: {
+    field: 'waterM3',
+    conversion: 'waterVolume',
+    maxSlider: 80,
+    step: 1,
+    archetypes: {
+      minimal: { value: 10, label: 'Low-Flow', desc: '~10 kL/mo' },
+      moderate: { value: 20, label: 'Standard Family', desc: '~20 kL/mo' },
+      heavy: { value: 40, label: 'Garden + High Use', desc: '~40 kL/mo' },
+    },
+  },
+  waste: {
+    field: 'solidWasteKg',
+    conversion: 'mass',
+    maxSlider: 150,
+    step: 1,
+    archetypes: {
+      minimal: { value: 18, label: 'Composting Home', desc: '~18 kg/mo' },
+      moderate: { value: 38, label: 'Average Bins', desc: '~38 kg/mo' },
+      heavy: { value: 75, label: 'High Packaging', desc: '~75 kg/mo' },
+    },
+  },
+};
 
 export const CalculatorPage: React.FC = () => {
-  const { profile, audits, activeAudit, setActiveMonth, updateProfileFields, upsertAudit } = useEcoTrack();
-  const [month, setMonth] = useState(activeAudit.month);
-  const [label, setLabel] = useState(activeAudit.label);
-  const [notes, setNotes] = useState(activeAudit.notes || '');
-  const [solarPct, setSolarPct] = useState(activeAudit.solarOffsetPct);
-  const [members, setMembers] = useState(activeAudit.members);
-  const [filterTab, setFilterTab] = useState<FilterTab>('all');
-  const [savedBanner, setSavedBanner] = useState(false);
+  const {
+    profile,
+    draftInputs,
+    updateDraftInputs,
+    updateProfile,
+    upsertAuditRecord,
+    adoptedQuickWins,
+    toggleQuickWin,
+    t,
+    locale,
+  } = useCarbon();
+  const navigate = useNavigate();
 
-  const [inputs, setInputs] = useState<ActivityInputs>({
-    electricityKwh: activeAudit.electricityKwh,
-    lpgKg: activeAudit.lpgKg,
-    petrolL: activeAudit.petrolL,
-    dieselL: activeAudit.dieselL,
-    airTravelKm: activeAudit.airTravelKm,
-    pngM3: activeAudit.pngM3,
-    waterM3: activeAudit.waterM3,
-    wasteKg: activeAudit.wasteKg,
-    compostKg: activeAudit.compostKg,
-    evKm: activeAudit.evKm || 0,
-    motorcycleKm: activeAudit.motorcycleKm || 0,
-    transitKm: activeAudit.transitKm || 0,
-    biomassKg: activeAudit.biomassKg || 0,
-    heatPumpKwh: activeAudit.heatPumpKwh || 0,
-  });
-
-  useEffect(() => {
-    setMonth(activeAudit.month);
-    setLabel(activeAudit.label);
-    setNotes(activeAudit.notes || '');
-    setSolarPct(activeAudit.solarOffsetPct);
-    setMembers(activeAudit.members);
-    setInputs({
-      electricityKwh: activeAudit.electricityKwh,
-      lpgKg: activeAudit.lpgKg,
-      petrolL: activeAudit.petrolL,
-      dieselL: activeAudit.dieselL,
-      airTravelKm: activeAudit.airTravelKm,
-      pngM3: activeAudit.pngM3,
-      waterM3: activeAudit.waterM3,
-      wasteKg: activeAudit.wasteKg,
-      compostKg: activeAudit.compostKg,
-      evKm: activeAudit.evKm || 0,
-      motorcycleKm: activeAudit.motorcycleKm || 0,
-      transitKm: activeAudit.transitKm || 0,
-      biomassKg: activeAudit.biomassKg || 0,
-      heatPumpKwh: activeAudit.heatPumpKwh || 0,
-    });
-  }, [activeAudit]);
-
-  const breakdown = useMemo(
-    () =>
-      computeAuditBreakdown(
-        inputs,
-        profile.regionId,
-        members,
-        solarPct,
-        profile.unitSystem
-      ),
-    [inputs, members, profile.regionId, profile.unitSystem, solarPct]
+  const [activeTab, setActiveTab] = useState<'all' | ActivityStreamKey>('all');
+  const [auditMonth, setAuditMonth] = useState<string>('2026-11');
+  const [auditNotes, setAuditNotes] = useState<string>(
+    'Updated 8-stream household carbon audit.'
   );
+  const [savedBanner, setSavedBanner] = useState<boolean>(false);
+  const [showAdvancedOffsets, setShowAdvancedOffsets] = useState<boolean>(false);
+  const [showGuestReportModal, setShowGuestReportModal] = useState<boolean>(false);
 
-  const consumptionTier = useMemo(() => {
-    const perPerson = breakdown.perPersonKg;
-    if (perPerson <= 150) {
-      return {
-        label: 'Minimal Consumption',
-        detail: `Within the ${formatMass(PARIS_TARGET_PER_PERSON_KG, profile.unitSystem, 0)}/person Paris climate pace`,
-        boxClass:
-          'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300',
-        dotClass: 'bg-emerald-500',
-      };
-    }
-    if (perPerson <= 320) {
-      return {
-        label: 'Moderate Consumption',
-        detail: `Above the ${formatMass(PARIS_TARGET_PER_PERSON_KG, profile.unitSystem, 0)}/person Paris target`,
-        boxClass: 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300',
-        dotClass: 'bg-amber-500',
-      };
-    }
-    return {
-      label: 'High Consumption',
-      detail: 'Over 2× the Paris climate allowance per person',
-      boxClass: 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300',
-      dotClass: 'bg-rose-500',
-    };
-  }, [breakdown.perPersonKg, profile.unitSystem]);
+  const unitSystem = profile.unitSystem;
+  const isEasyMode = profile.easyVisualMode;
 
-  const handleMonthChange = (newMonth: string) => {
-    setMonth(newMonth);
-    const existing = audits.find((a) => a.month === newMonth);
-    if (existing) {
-      setActiveMonth(existing.month);
-      return;
-    }
-    if (/^\d{4}-\d{2}$/.test(newMonth)) {
-      const [y, m] = newMonth.split('-').map(Number);
-      const dt = new Date(y, m - 1, 1);
-      setLabel(dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
-    }
+  // Instant 0ms reactive calculation
+  const liveInputs: ActivityInputsMetric = {
+    ...draftInputs,
+    regionId: profile.country,
+    householdMembers: profile.members,
+  };
+  const liveResult = calculateHouseholdFootprint(liveInputs, unitSystem);
+  const unitShort = unitSystem === 'imperial' ? 'lbs CO₂e' : 'kg CO₂e';
+
+  const handleDisplayFieldChange = (
+    key: keyof ActivityInputsMetric,
+    displayVal: number,
+    conversionType:
+      | 'mass'
+      | 'liquidFuel'
+      | 'naturalGas'
+      | 'waterVolume'
+      | 'distance'
+      | 'area'
+      | 'kwh'
+  ) => {
+    const metricVal = Math.max(0, fromDisplayUnit(displayVal, conversionType, unitSystem));
+    updateDraftInputs({ [key]: Number(metricVal.toFixed(2)) });
   };
 
-  const handleSaveAudit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await upsertAudit({
-      ...inputs,
-      month,
-      label: label.trim() || month,
-      regionId: profile.regionId,
-      members,
-      solarOffsetPct: solarPct,
-      notes,
+  const handleSaveMonthlyRecord = () => {
+    const [year, monthNum] = auditMonth.split('-');
+    const dateObj = new Date(Number(year), Number(monthNum) - 1, 15);
+    const label = dateObj.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+    upsertAuditRecord({
+      id: `audit-${auditMonth}`,
+      month: auditMonth,
+      label,
+      createdAt: new Date().toISOString(),
+      inputs: liveInputs,
+      result: liveResult,
+      notes: auditNotes,
     });
-    updateProfileFields({ members, solarOffsetPct: solarPct });
     setSavedBanner(true);
-    window.setTimeout(() => setSavedBanner(false), 3200);
+    setTimeout(() => setSavedBanner(false), 3500);
   };
+
+  // Top 3 relevant Quick Wins tailored to the live Peak Stream Driver
+  const peakQuickWins = QUICK_WINS_CATALOG.filter(
+    (q) => q.stream === liveResult.peakStream.key || q.category === liveResult.peakCategory.key
+  ).slice(0, 3);
 
   const visibleStreams =
-    filterTab === 'all' ? STREAM_INPUTS : STREAM_INPUTS.filter((s) => s.group === filterTab);
+    activeTab === 'all' ? STREAM_KEYS : STREAM_KEYS.filter((k) => k === activeTab);
+
+  const parisBadge =
+    liveResult.parisScoreStatus === 'aligned'
+      ? {
+          dot: '',
+          label: 'Paris Aligned (≤167 kg/person)',
+          className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+        }
+      : liveResult.parisScoreStatus === 'moderate'
+      ? {
+          dot: '',
+          label: `Moderate (${liveResult.parisAlignmentRatio}x Paris Cap)`,
+          className: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
+        }
+      : {
+          dot: '',
+          label: `High (${liveResult.parisAlignmentRatio}x Paris Cap)`,
+          className: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
+        };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-[var(--text-muted)]">
-            IPCC / IEA / DEFRA Emission Engine · {profile.unitSystem === 'metric' ? 'Metric (SI)' : 'Imperial (US)'}
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
-            8-Stream Household Carbon Calculator
-          </h1>
+    <motion.div
+      variants={bentoContainerVariants}
+      initial="hidden"
+      animate="visible"
+      className="space-y-7 pb-24"
+    >
+      {/* Top Bar: Calculator Mode Switcher & Grid Context */}
+      <motion.div
+        variants={bentoCardVariants}
+        className="v22-card v22-shimmer rounded-[28px] p-6 sm:p-7"
+        style={shimmerDelayStyle(40)}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b v22-divider">
+          <div>
+            <p className="text-xs v22-muted mb-1">
+              8 activity streams · CEA, IPCC &amp; DEFRA factors · {unitSystem === 'metric' ? 'Metric' : 'Imperial'}
+            </p>
+            <h1 className="text-2xl font-bold tracking-tight">
+              Household carbon calculator
+            </h1>
+          </div>
+
+          {/* Easy Visual Mode vs Standard Billing Mode Toggle */}
+          <div className="flex items-center gap-1.5 v22-subcard p-1 rounded-xl self-start">
+            <button
+              type="button"
+              onClick={() => updateProfile({ easyVisualMode: false })}
+              className={`relative px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                !isEasyMode
+                  ? 'text-[var(--text-primary-btn)]'
+                  : 'v22-muted hover:opacity-100'
+              }`}
+            >
+              {!isEasyMode && (
+                <motion.span
+                  layoutId="calcModePill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-lg v22-btn-primary shadow-xs"
+                />
+              )}
+              <span className="relative z-10">{t.technicalMode}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => updateProfile({ easyVisualMode: true })}
+              className={`relative px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                isEasyMode
+                  ? 'text-[var(--text-primary-btn)]'
+                  : 'v22-muted hover:opacity-100'
+              }`}
+            >
+              {isEasyMode && (
+                <motion.span
+                  layoutId="calcModePill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-lg v22-btn-primary shadow-xs"
+                />
+              )}
+              <span className="relative z-10">{t.easyVisualMode}</span>
+            </button>
+          </div>
         </div>
-      </div>
 
-      <form onSubmit={handleSaveAudit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Controls */}
-        <div className="lg:col-span-8 space-y-5">
-          {/* Billing Cycle & Grid Controls */}
-          <div className="bento-card rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-            <label className="text-xs block">
-              <span className="font-semibold text-[var(--text-secondary)]">Billing Month</span>
-              <input
-                type="month"
-                value={month}
-                onChange={(e) => handleMonthChange(e.target.value)}
-                className="mt-1.5 w-full h-10 px-3 rounded-xl bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-sm"
-              />
+        {/* Regional Grid, Custom Grid Factor, Rooftop Solar Offset & Household Size Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-6">
+          <div>
+            <label className="block text-xs font-bold mb-1.5">
+              Country / Regional Grid Preset
             </label>
-
-            <label className="text-xs block">
-              <span className="font-semibold text-[var(--text-secondary)]">Regional Grid</span>
-              <select
-                value={profile.regionId}
-                onChange={(e) => updateProfileFields({ regionId: e.target.value as RegionId })}
-                className="mt-1.5 w-full h-10 px-3 rounded-xl bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] text-xs font-medium"
-              >
-                {Object.values(REGIONAL_PRESETS).map((reg) => (
-                  <option key={reg.id} value={reg.id}>
-                    {reg.shortName} ({reg.gridKgPerKwh} kg/kWh)
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="text-xs block">
-              <span className="font-semibold text-[var(--text-secondary)]">Currency</span>
-              <select
-                value={profile.currency}
-                onChange={(e) => updateProfileFields({ currency: e.target.value as CurrencyCode })}
-                className="mt-1.5 w-full h-10 px-3 rounded-xl bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] text-xs font-mono"
-              >
-                {Object.entries(CURRENCY_CONFIG).map(([code, cfg]) => (
-                  <option key={code} value={code}>
-                    {cfg.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="text-xs block">
-              <span className="font-semibold text-[var(--text-secondary)]">Residents</span>
-              <input
-                type="number"
-                min={1}
-                max={25}
-                value={members}
-                onChange={(e) => setMembers(Math.min(25, Math.max(1, Number(e.target.value) || 1)))}
-                className="mt-1.5 w-full h-10 px-3 rounded-xl bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-sm"
-              />
-            </label>
-          </div>
-
-          {/* Stream Filter Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-              {(
-                [
-                  ['all', 'All 8 Streams'],
-                  ['energy', 'Home Energy'],
-                  ['mobility', 'Mobility & Flights'],
-                  ['waterWaste', 'Water & Waste'],
-                ] as const
-              ).map(([tabKey, tabLabel]) => (
-                <button
-                  key={tabKey}
-                  type="button"
-                  onClick={() => setFilterTab(tabKey)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap btn-press ${
-                    filterTab === tabKey
-                      ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {tabLabel}
-                </button>
+            <select
+              value={profile.country}
+              onChange={(e) => updateProfile({ country: e.target.value })}
+              className="w-full px-3 py-2 text-xs font-semibold v22-input rounded-xl"
+            >
+              {REGION_GRID_PRESETS.map((reg) => (
+                <option key={reg.id} value={reg.id}>
+                  {reg.name} ({reg.factorKgPerKwh} kg CO₂e/kWh)
+                </option>
               ))}
-            </div>
+            </select>
           </div>
 
-          {/* 8 Primary Streams Sliders + Numeric Inputs */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {visibleStreams.map((item) => {
-              const meta = STREAM_META[item.stream];
-              const metricVal = Number(inputs[item.field] || 0);
-              const displayVal = toDisplayAmount(metricVal, item.kind, profile.unitSystem);
-              const maxDisplay = toDisplayAmount(item.maxMetric, item.kind, profile.unitSystem);
-              const unitLabel = profile.unitSystem === 'metric' ? meta.metricUnit : meta.imperialUnit;
-              const streamResult = breakdown.streams.find((s) => s.key === item.stream);
-
-              return (
-                <div key={item.field} className="bento-card rounded-2xl p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-lg">{meta.emoji}</span>
-                      <span className="text-sm font-bold truncate">{meta.label}</span>
-                    </div>
-                    <span className="text-xs font-mono font-semibold text-[var(--text-muted)]">
-                      {formatMass(streamResult?.kgCo2e || 0, profile.unitSystem)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.round(maxDisplay)}
-                      step={item.stepMetric}
-                      value={Number(displayVal.toFixed(1))}
-                      onChange={(e) => {
-                        const rawDisplay = Number(e.target.value);
-                        const metricNext = fromDisplayAmount(rawDisplay, item.kind, profile.unitSystem);
-                        setInputs((prev) => ({
-                          ...prev,
-                          [item.field]: Math.max(0, Number(metricNext.toFixed(2))),
-                        }));
-                      }}
-                      style={{ accentColor: meta.color }}
-                      className="flex-1 cursor-pointer"
-                    />
-                    <div className="flex items-center gap-1.5 w-28 shrink-0">
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.1"
-                        value={Number(displayVal.toFixed(1))}
-                        onChange={(e) => {
-                          const rawDisplay = Math.max(0, Number(e.target.value) || 0);
-                          const metricNext = fromDisplayAmount(rawDisplay, item.kind, profile.unitSystem);
-                          setInputs((prev) => ({
-                            ...prev,
-                            [item.field]: Number(metricNext.toFixed(2)),
-                          }));
-                        }}
-                        className="w-full h-9 px-2.5 rounded-lg bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-xs text-right"
-                      />
-                      <span className="text-[11px] font-mono text-[var(--text-muted)] w-7">
-                        {unitLabel}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Advanced Clean Tech & Mobility Credits */}
-          <div className="bento-card rounded-2xl p-5 space-y-4">
-            <h3 className="text-sm font-bold flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>Advanced Clean Tech &amp; Mobility Credits</span>
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              <label className="text-xs block">
-                <span className="text-[var(--text-secondary)] font-medium">
-                  Rooftop Solar Offset (%)
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={solarPct}
-                  onChange={(e) => setSolarPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
-                  className="mt-1 w-full h-9 px-3 rounded-lg bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-xs"
-                />
-              </label>
-
-              <label className="text-xs block">
-                <span className="text-[var(--text-secondary)] font-medium">
-                  Composted Organics (kg)
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={inputs.compostKg}
-                  onChange={(e) =>
-                    setInputs((p) => ({ ...p, compostKg: Math.max(0, Number(e.target.value) || 0) }))
-                  }
-                  className="mt-1 w-full h-9 px-3 rounded-lg bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-xs"
-                />
-              </label>
-
-              <label className="text-xs block">
-                <span className="text-[var(--text-secondary)] font-medium">EV Commute (km)</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={inputs.evKm}
-                  onChange={(e) =>
-                    setInputs((p) => ({ ...p, evKm: Math.max(0, Number(e.target.value) || 0) }))
-                  }
-                  className="mt-1 w-full h-9 px-3 rounded-lg bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-xs"
-                />
-              </label>
-
-              <label className="text-xs block">
-                <span className="text-[var(--text-secondary)] font-medium">
-                  Public Transit (km)
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={inputs.transitKm}
-                  onChange={(e) =>
-                    setInputs((p) => ({ ...p, transitKm: Math.max(0, Number(e.target.value) || 0) }))
-                  }
-                  className="mt-1 w-full h-9 px-3 rounded-lg bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-xs"
-                />
-              </label>
-
-              <label className="text-xs block">
-                <span className="text-[var(--text-secondary)] font-medium">
-                  Motorcycle / Scooter (km)
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={inputs.motorcycleKm}
-                  onChange={(e) =>
-                    setInputs((p) => ({
-                      ...p,
-                      motorcycleKm: Math.max(0, Number(e.target.value) || 0),
-                    }))
-                  }
-                  className="mt-1 w-full h-9 px-3 rounded-lg bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-xs"
-                />
-              </label>
-
-              <label className="text-xs block">
-                <span className="text-[var(--text-secondary)] font-medium">
-                  Heat Pump Usage (kWh)
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={inputs.heatPumpKwh || 0}
-                  onChange={(e) =>
-                    setInputs((p) => ({
-                      ...p,
-                      heatPumpKwh: Math.max(0, Number(e.target.value) || 0),
-                    }))
-                  }
-                  className="mt-1 w-full h-9 px-3 rounded-lg bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] font-mono text-xs"
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* Notes */}
-          <div className="bento-card rounded-2xl p-5">
-            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-              Billing Cycle Notes
+          <div>
+            <label className="block text-xs font-bold mb-1.5">
+              Custom Grid Factor (kg CO₂e/kWh)
             </label>
             <input
-              type="text"
-              maxLength={400}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Installed inverter AC in master bedroom or summer travel cycle"
-              className="w-full h-10 px-3.5 rounded-xl bg-[var(--bg-surface-alt)] border border-[var(--border-subtle)] text-sm"
+              type="number"
+              step="0.01"
+              min="0"
+              max="2.0"
+              placeholder={`Default: ${liveResult.effectiveGridFactorKgPerKwh}`}
+              value={
+                typeof draftInputs.customGridFactorKgPerKwh === 'number'
+                  ? draftInputs.customGridFactorKgPerKwh
+                  : ''
+              }
+              onChange={(e) =>
+                updateDraftInputs({
+                  customGridFactorKgPerKwh:
+                    e.target.value === '' ? null : Math.max(0, Number(e.target.value)),
+                })
+              }
+              className="w-full px-3 py-2 text-xs font-mono tabular-nums v22-input rounded-xl"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+              <span>Solar offset (%)</span>
+              <span className="font-mono tabular-nums v22-accent-text">
+                {draftInputs.solarOffsetPercent || 0}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={draftInputs.solarOffsetPercent || 0}
+              onChange={(e) =>
+                updateDraftInputs({ solarOffsetPercent: Number(e.target.value) })
+              }
+              className="w-full accent-emerald-600 mt-1.5"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold mb-1.5">
+              Household members
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={25}
+              value={profile.members}
+              onChange={(e) =>
+                updateProfile({ members: Math.max(1, Number(e.target.value)) })
+              }
+              className="w-full px-3 py-2 text-xs font-mono tabular-nums v22-input rounded-xl"
             />
           </div>
         </div>
+      </motion.div>
 
-        {/* Sticky Live Emission Breakdown */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-24 bento-card rounded-2xl p-6 space-y-5">
-          <div>
-            <p className="text-xs font-mono text-[var(--text-muted)]">{label}</p>
-            <h2 className="text-lg font-bold mt-0.5">Live Footprint Summary</h2>
-            <div className="mt-3">
-              <AnimatedCounter
-                value={
-                  profile.unitSystem === 'metric'
-                    ? breakdown.totalKgCo2e
-                    : breakdown.totalKgCo2e * 2.20462
-                }
-                decimals={1}
-                suffix={profile.unitSystem === 'metric' ? ' kg CO₂e' : ' lbs CO₂e'}
-                className="text-3xl font-extrabold"
+      {/* 8-Stream Filter Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 v22-subcard p-1.5 rounded-2xl">
+          <button
+            type="button"
+            onClick={() => setActiveTab('all')}
+            className={`relative px-3 py-1.5 text-xs font-bold rounded-xl transition-colors ${
+              activeTab === 'all'
+                ? 'text-[var(--text-primary-btn)]'
+                : 'v22-muted hover:opacity-100'
+            }`}
+          >
+            {activeTab === 'all' && (
+              <motion.span
+                layoutId="calcStreamTab"
+                transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                className="absolute inset-0 rounded-xl v22-btn-primary shadow-xs"
               />
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                Per person:{' '}
-                <strong className="font-mono text-[var(--text-primary)]">
-                  {formatMass(breakdown.perPersonKg, profile.unitSystem)}
-                </strong>{' '}
-                / mo
-              </p>
-            </div>
+            )}
+            <span className="relative z-10">All 8 Streams</span>
+          </button>
+          {STREAM_KEYS.map((key) => {
+            const meta = STREAM_METADATA[key];
+            const isSelected = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors ${
+                  isSelected
+                    ? 'text-white'
+                    : 'v22-muted hover:opacity-100'
+                }`}
+              >
+                {isSelected && (
+                  <motion.span
+                    layoutId="calcStreamTab"
+                    transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                    className="absolute inset-0 rounded-xl shadow-xs"
+                    style={{ backgroundColor: meta.color }}
+                  />
+                )}
+                <span
+                  className="relative z-10 w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: isSelected ? '#ffffff' : meta.color }}
+                />
+                <span className="relative z-10">{meta.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-            <div
-              className={`mt-3 px-3.5 py-2.5 rounded-xl border flex items-start gap-2.5 ${consumptionTier.boxClass}`}
+      {/* 8 Category Input Cards in a Responsive 2×4 Grid */}
+      <motion.div layout className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        {visibleStreams.map((streamKey, idx) => {
+          const meta = STREAM_METADATA[streamKey];
+          const config = STREAM_INPUT_CONFIG[streamKey];
+          const streamOutput = liveResult.streams[streamKey];
+          const IconComponent = STREAM_ICON_MAP[streamKey];
+          const rawMetricVal = Number(draftInputs[config.field] || 0);
+          const displayVal = toDisplayUnit(rawMetricVal, config.conversion, unitSystem);
+          const unitLabel = unitSystem === 'metric' ? meta.unitMetric : meta.unitImperial;
+
+          return (
+            <motion.section
+              layout
+              initial={{ opacity: 0, y: 16, scale: 0.975, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+              transition={{ duration: 0.42, delay: idx * 0.04, ease: BENTO_EASE }}
+              key={streamKey}
+              className="v22-card v22-card-interactive v22-shimmer rounded-[22px] p-5 flex flex-col justify-between"
+              style={shimmerDelayStyle(80 + idx * 45)}
             >
-              <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${consumptionTier.dotClass}`} />
-              <div className="min-w-0">
-                <p className="text-xs font-bold leading-tight">{consumptionTier.label}</p>
-                <p className="text-[11px] opacity-85 mt-0.5 leading-snug">{consumptionTier.detail}</p>
-              </div>
-            </div>
-          </div>
+              <div className="space-y-4">
+                {/* Header */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: `${meta.color}1c`,
+                        color: meta.color,
+                      }}
+                    >
+                      <IconComponent className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold truncate">{meta.shortLabel}</h2>
+                      <p className="text-[11px] font-mono v22-muted truncate">
+                        {meta.factorKgPerUnit} kg/{meta.unitMetric.split('/')[0]} · {meta.source}
+                      </p>
+                    </div>
+                  </div>
 
-          <div className="space-y-2.5 pt-3 border-t border-[var(--border-subtle)]">
-            {breakdown.streams.map((s) => (
-              <div key={s.key} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span>
-                    {s.emoji} {s.label}
-                  </span>
-                  <span className="font-mono tabular-nums font-semibold">
-                    {formatMass(s.kgCo2e, profile.unitSystem)}
+                  <span className="text-xs font-mono tabular-nums v22-muted shrink-0">
+                    {streamOutput.sharePercent}%
                   </span>
                 </div>
-                <div className="h-1.5 rounded-full bg-[var(--bg-surface-alt)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${Math.min(100, s.sharePct)}%`,
-                      backgroundColor: s.color,
-                    }}
+
+                {/* Live Emission Output */}
+                <div className="p-3 rounded-2xl v22-subcard flex items-baseline justify-between">
+                  <span className="text-[11px] font-semibold opacity-70">Monthly CO₂e</span>
+                  <div className="font-mono tabular-nums text-lg font-extrabold" style={{ color: meta.color }}>
+                    <AnimatedCounter
+                      value={streamOutput.displayValue}
+                      decimals={1}
+                      suffix={` ${unitShort}`}
+                    />
+                  </div>
+                </div>
+
+                {/* Easy Visual Mode Archetypes */}
+                {isEasyMode && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['minimal', 'moderate', 'heavy'] as const).map((lvl) => {
+                      const arch = config.archetypes[lvl];
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => updateDraftInputs({ [config.field]: arch.value })}
+                          className="p-2 rounded-xl v22-subcard hover:ring-1 hover:ring-emerald-500 text-left transition-all"
+                        >
+                          <div className="text-[11px] font-semibold">{arch.label}</div>
+                          <div className="text-[10px] v22-muted truncate">{arch.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Bidirectional Range Slider + Numeric Input */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold opacity-80">
+                      Usage ({unitLabel})
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={config.step}
+                      value={displayVal}
+                      onChange={(e) =>
+                        handleDisplayFieldChange(
+                          config.field,
+                          Number(e.target.value),
+                          config.conversion
+                        )
+                      }
+                      className="w-24 px-2.5 py-1 text-right font-mono tabular-nums text-xs font-bold v22-input rounded-xl"
+                    />
+                  </div>
+
+                  <input
+                    type="range"
+                    min={0}
+                    max={config.maxSlider}
+                    step={config.step}
+                    value={Math.min(config.maxSlider, rawMetricVal)}
+                    onChange={(e) =>
+                      updateDraftInputs({ [config.field]: Number(e.target.value) })
+                    }
+                    className="w-full cursor-pointer"
+                    style={{ accentColor: meta.color }}
                   />
                 </div>
               </div>
-            ))}
+
+              {/* Context Hint */}
+              <div className="pt-3 mt-4 border-t v22-divider flex items-start gap-1.5 text-[11px] v22-muted">
+                <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: meta.color }} />
+                <span>{meta.contextHint}</span>
+              </div>
+            </motion.section>
+          );
+        })}
+      </motion.div>
+
+      {/* Expandable Secondary Sub-Streams & Offsets (Solar Net Metering, EV, Composting, Transit) */}
+      <motion.div
+        variants={bentoCardVariants}
+        className="v22-card v22-shimmer rounded-[24px] p-5"
+        style={shimmerDelayStyle(260)}
+      >
+        <button
+          type="button"
+          onClick={() => setShowAdvancedOffsets((prev) => !prev)}
+          className="w-full flex items-center justify-between text-left"
+        >
+          <div>
+            <div className="text-xs font-semibold v22-accent-text">
+              Clean offsets &amp; secondary mobility
+            </div>
+            <div className="text-sm font-bold">
+              Rooftop solar export, EV distance, public transit &amp; composting credits
+            </div>
+          </div>
+          <span className="p-2 rounded-xl v22-subcard">
+            {showAdvancedOffsets ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </span>
+        </button>
+
+        <AnimatePresence initial={false}>
+          {showAdvancedOffsets && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-5 mt-4 border-t v22-divider">
+                <div>
+                  <label className="block text-xs font-bold mb-1">
+                    Solar Net Metering Export (kWh/mo)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={draftInputs.solarNetMeteringKwh}
+                    onChange={(e) =>
+                      updateDraftInputs({ solarNetMeteringKwh: Math.max(0, Number(e.target.value)) })
+                    }
+                    className="w-full px-3 py-2 text-xs font-mono v22-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">
+                    Electric Vehicle Distance (km/mo)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={draftInputs.evKm}
+                    onChange={(e) =>
+                      updateDraftInputs({ evKm: Math.max(0, Number(e.target.value)) })
+                    }
+                    className="w-full px-3 py-2 text-xs font-mono v22-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">
+                    Public Transit: Metro / Bus (km/mo)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={draftInputs.publicTransitKm}
+                    onChange={(e) =>
+                      updateDraftInputs({ publicTransitKm: Math.max(0, Number(e.target.value)) })
+                    }
+                    className="w-full px-3 py-2 text-xs font-mono v22-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold v22-accent-text mb-1">
+                    Composted Organic Waste Credit (kg/mo)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={draftInputs.compostedWasteKg}
+                    onChange={(e) =>
+                      updateDraftInputs({ compostedWasteKg: Math.max(0, Number(e.target.value)) })
+                    }
+                    className="w-full px-3 py-2 text-xs font-mono v22-input border-emerald-500/40 rounded-xl"
+                  />
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+
+      {/* Dynamic Instant Quick Wins Callout (Matched to Peak Activity Stream) */}
+      <motion.section
+        variants={bentoCardVariants}
+        className="v22-card v22-shimmer rounded-[28px] p-6"
+        style={shimmerDelayStyle(320)}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b v22-divider">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="w-5 h-5 v22-accent-text" />
+            <div>
+              <div className="text-xs v22-muted">
+                Quick wins · Matched to peak stream ({liveResult.peakStream.label})
+              </div>
+              <h2 className="text-base font-bold">
+                Immediate Actions to Cut Your {liveResult.peakStream.label} Emissions
+              </h2>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/recommendations')}
+            className="inline-flex items-center gap-1.5 text-xs font-bold v22-accent-text hover:opacity-80"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            Open Full Decarbonization Engine →
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+          {peakQuickWins.map((action) => {
+            const isAdopted = adoptedQuickWins.includes(action.id);
+            return (
+              <div
+                key={action.id}
+                className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                  isAdopted
+                    ? 'border-emerald-600 bg-emerald-500/10'
+                    : 'v22-subcard'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-2">
+                    <CategoryBadge streamKey={action.stream} />
+                    <span className="font-mono tabular-nums font-bold v22-accent-text">
+                      -{formatEmissionMass(action.monthlyKgSaved, unitSystem, locale)} {unitShort}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-bold">{action.title}</h3>
+                  <p className="text-xs v22-muted mt-1 leading-relaxed">{action.mechanism}</p>
+                </div>
+
+                <div className="pt-3 mt-3 border-t v22-divider flex items-center justify-between gap-2">
+                  <span className="font-mono tabular-nums text-xs font-semibold">
+                    Saves {formatCurrency(action.monthlyUsdSaved, profile.currency)}/mo
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleQuickWin(action.id)}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                      isAdopted
+                        ? 'bg-emerald-600 text-white'
+                        : 'v22-btn-primary'
+                    }`}
+                  >
+                    {isAdopted && <Check className="w-3 h-3" />}
+                    {isAdopted ? 'Adopted' : 'I Adopted This'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </motion.section>
+
+      {/* Save Monthly Audit Bar */}
+      <motion.section
+        variants={bentoCardVariants}
+        className="v22-card v22-shimmer rounded-[28px] p-6"
+        style={shimmerDelayStyle(380)}
+      >
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
+            <div>
+              <label className="block text-xs font-bold mb-1">Billing Month (YYYY-MM)</label>
+              <input
+                type="month"
+                value={auditMonth}
+                onChange={(e) => setAuditMonth(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs font-mono v22-input rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Audit Verification Notes</label>
+              <input
+                type="text"
+                value={auditNotes}
+                onChange={(e) => setAuditNotes(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs v22-input rounded-xl"
+              />
+            </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-[var(--bg-surface-alt)] text-xs space-y-1">
-            <div className="flex justify-between">
-              <span className="text-[var(--text-muted)]">Solar Offset Saved</span>
-              <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                -{formatMass(breakdown.solarSavedKg, profile.unitSystem)}
+          <div className="flex flex-wrap items-center gap-3">
+            {savedBanner && (
+              <span className="text-xs font-bold v22-accent-text">
+                Audit saved to Historical Ledger!
               </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowGuestReportModal(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold v22-subcard rounded-xl hover:opacity-90 transition-opacity"
+            >
+              <Eye className="w-4 h-4" />
+              See Full Report
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveMonthlyRecord}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold v22-btn-primary rounded-xl transition-colors whitespace-nowrap shrink-0 shadow-sm"
+            >
+              <Save className="w-4 h-4" />
+              {t.saveMonthlyAudit}
+            </button>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* Report Preview Modal */}
+      <AnimatePresence>
+        {showGuestReportModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              className="v22-card rounded-[28px] max-w-2xl w-full p-6 sm:p-8 space-y-5"
+            >
+              <div className="flex items-start justify-between gap-4 border-b v22-divider pb-4">
+                <div>
+                  <span className="text-[11px] font-medium uppercase tracking-wider v22-accent-text">
+                    Footprint breakdown
+                  </span>
+                  <h3 className="text-xl font-bold">
+                    {profile.householdName} — Carbon report
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowGuestReportModal(false)}
+                  className="p-1.5 rounded-xl v22-subcard"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-2xl v22-subcard">
+                  <div className="text-[10px] v22-muted">Total Monthly</div>
+                  <div className="text-base font-bold font-mono tabular-nums mt-0.5">
+                    {liveResult.totalKgCO2e} kg
+                  </div>
+                </div>
+                <div className="p-3 rounded-2xl v22-subcard">
+                  <div className="text-[10px] v22-muted">Per person</div>
+                  <div className="text-base font-bold font-mono tabular-nums mt-0.5">
+                    {liveResult.perCapitaKgCO2e} kg
+                  </div>
+                </div>
+                <div className="p-3 rounded-2xl v22-subcard">
+                  <div className="text-[10px] v22-muted">Peak Source</div>
+                  <div className="text-sm font-bold mt-0.5 truncate">
+                    {liveResult.peakStream.label}
+                  </div>
+                </div>
+                <div className="p-3 rounded-2xl v22-subcard">
+                  <div className="text-[10px] v22-muted">Paris 1.5°C Target</div>
+                  <div className="text-sm font-bold font-mono tabular-nums mt-0.5">
+                    {liveResult.parisAlignmentRatio}×
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {liveResult.streamList.map((st) => (
+                  <div key={st.key} className="flex items-center justify-between text-xs py-1.5 border-b v22-divider">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full"
+                        style={{ backgroundColor: st.color }}
+                      />
+                      <span className="font-bold">{st.label}</span>
+                    </div>
+                    <div className="font-mono tabular-nums">
+                      <strong>{st.kgCO2e} kg CO₂e</strong> ({st.sharePercent}%)
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowGuestReportModal(false)}
+                  className="px-4 py-2 text-xs font-bold v22-subcard rounded-xl"
+                >
+                  Continue Editing
+                </button>
+                <div className="flex items-center gap-2">
+                  {profile.isGuest && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/register')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl"
+                    >
+                      Create Account to Save History
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSaveMonthlyRecord();
+                      setShowGuestReportModal(false);
+                      navigate('/dashboard');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold v22-btn-primary rounded-xl"
+                  >
+                    Save & Open Dashboard
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Real-Time Sticky Summary Bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-40 v22-card rounded-none border-x-0 border-b-0 px-6 py-3 shadow-2xl no-print">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-5">
+            <div>
+              <div className="text-[10px] v22-muted font-mono">Total monthly</div>
+              <div className="font-mono tabular-nums text-lg font-bold">
+                <AnimatedCounter
+                  value={liveResult.totalDisplay}
+                  decimals={1}
+                  suffix={` ${unitShort}`}
+                />
+              </div>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--text-muted)]">Compost Credit</span>
-              <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                -{formatMass(breakdown.compostSavedKg, profile.unitSystem)}
-              </span>
+
+            <div className="h-7 w-px bg-current/15 hidden sm:block" />
+
+            <div>
+              <div className="text-[10px] v22-muted font-mono">
+                Per person ({profile.members})
+              </div>
+              <div className="font-mono tabular-nums text-lg font-bold">
+                <AnimatedCounter
+                  value={liveResult.perCapitaDisplay}
+                  decimals={1}
+                  suffix={` ${unitShort}`}
+                />
+              </div>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--text-muted)]">Annual Trees Equivalent</span>
-              <span className="font-mono font-semibold">{breakdown.treesNeededPerYear} trees</span>
+
+            <div className="h-7 w-px bg-current/15 hidden sm:block" />
+
+            <div>
+              <div className="text-[10px] v22-muted font-mono">Top source</div>
+              <div className="text-xs font-semibold flex items-center gap-1.5 mt-0.5">
+                <CategoryBadge
+                  streamKey={liveResult.peakStream.key}
+                  sharePercent={liveResult.peakStream.sharePercent}
+                />
+              </div>
+            </div>
+
+            <div className="h-7 w-px bg-current/15 hidden md:block" />
+
+            <div className="hidden md:block">
+              <div className="text-[10px] v22-muted font-mono">Paris 1.5°C</div>
+              <div className="text-xs font-semibold mt-0.5">
+                {parisBadge.label}
+              </div>
             </div>
           </div>
 
           <button
-            type="submit"
-            className="w-full h-11 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-sm font-bold flex items-center justify-center gap-2 hover:opacity-90 btn-press"
+            type="button"
+            onClick={handleSaveMonthlyRecord}
+            className="px-4 py-2 text-xs font-bold v22-btn-primary rounded-xl whitespace-nowrap shadow-sm"
           >
-            {savedBanner ? (
-              <>
-                <Check className="w-4 h-4" />
-                <span>Saved to {month} Ledger</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4" />
-                <span>Save Monthly Audit</span>
-              </>
-            )}
+            Save record
           </button>
-        </aside>
-      </form>
-    </div>
+        </div>
+      </div>
+    </motion.div>
   );
 };

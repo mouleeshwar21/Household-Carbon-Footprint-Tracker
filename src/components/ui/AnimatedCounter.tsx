@@ -8,25 +8,35 @@ interface AnimatedCounterProps {
   suffix?: string;
   locale?: string;
   className?: string;
+  countUpOnMount?: boolean;
 }
 
 export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
   value,
   decimals = 1,
-  durationMs = 420,
+  durationMs = 560,
   prefix = '',
   suffix = '',
   locale = 'en-US',
   className = '',
+  countUpOnMount = true,
 }) => {
-  const [displayVal, setDisplayVal] = useState<number>(value);
-  const prevRef = useRef<number>(value);
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const [displayVal, setDisplayVal] = useState<number>(() =>
+    countUpOnMount && !prefersReduced ? 0 : value
+  );
+  const prevRef = useRef<number>(countUpOnMount && !prefersReduced ? 0 : value);
 
   useEffect(() => {
     const startVal = prevRef.current;
     const endVal = value;
-    if (Math.abs(endVal - startVal) < 0.001) {
+    if (prefersReduced || Math.abs(endVal - startVal) < 0.001) {
       setDisplayVal(endVal);
+      prevRef.current = endVal;
       return;
     }
 
@@ -36,21 +46,22 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
     const step = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / durationMs);
-      // Out-cubic easing for slot-machine feel
-      const eased = 1 - Math.pow(1 - progress, 3);
+      // Out-expo curve for crisp, fast-start silky settle
+      const eased = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
       const current = startVal + (endVal - startVal) * eased;
       setDisplayVal(current);
 
       if (progress < 1) {
         rafId = requestAnimationFrame(step);
       } else {
+        setDisplayVal(endVal);
         prevRef.current = endVal;
       }
     };
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [value, durationMs]);
+  }, [value, durationMs, prefersReduced]);
 
   const formatted = new Intl.NumberFormat(locale, {
     minimumFractionDigits: decimals,

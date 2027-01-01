@@ -1,21 +1,22 @@
-# Security Specification — EcoTrack V22
+# Security Specification (`security_spec.md`)
 
 ## 1. Data Invariants
-1. **Strict Ownership Isolation**: Every household profile, monthly carbon audit, daily habit check-in, abatement plan, and security recovery record lives under `/users/{userId}/...` and belongs strictly to `request.auth.uid == userId` with `request.auth.token.email_verified == true`.
-2. **Immutable Ownership & Timestamps**: `uid` and `createdAt` can never be reassigned after creation; `createdAt` on create and `updatedAt` on create/update must equal `request.time`.
-3. **Bounded Payloads**: All strings enforce explicit `.size()` maxima matching `firebase-blueprint.json`, IDs match `^[a-zA-Z0-9_\-]+$`, numeric activity streams are bounded within physically plausible non-negative ranges, arrays are strictly capped (`<= 10` habits, `<= 24` abatement IDs), and security recovery stores only a 64-char SHA-256 hex digest (`answerHash`), never plaintext answers.
-4. **No Shadow Fields**: Both `create` (`hasAll` + `hasOnly`) and `update` (`affectedKeys().hasOnly`) reject unexpected or injected keys.
+1. **Strict Ownership & PII Isolation**: A `/users/{userId}` document contains PII (`email`) and household configuration. It can ONLY be read (`get`), created, updated, or deleted by the authenticated user whose `request.auth.uid == userId` AND whose email is verified (`request.auth.token.email_verified == true`).
+2. **No Blanket Reads or Collection Listing**: `allow list` on `/users` is strictly denied (`if false`) so no user can enumerate or scrape other households.
+3. **Immutable Identity & Creation Timestamp**: `uid` must always equal `request.auth.uid` and `userId`. On update, `uid` and `createdAt` must remain unchanged (`incoming().uid == existing().uid` and `incoming().createdAt == existing().createdAt`).
+4. **Temporal Integrity**: `createdAt` must equal `request.time` on `create`, and `updatedAt` must equal `request.time` on both `create` and `update`.
+5. **Volumetric & Schema Bounds**: Every string field enforces strict `.size()` bounds matching `firebase-blueprint.json`, numeric fields (`members`, `sizeM2`) enforce numeric ranges, and `hasAll` / `hasOnly` block any shadow fields.
 
-## 2. Adversarial Test Payloads ("Dirty Dozen")
-1. Cross-user profile read (`GET /users/other_uid/profile/household`) -> `PERMISSION_DENIED`
-2. Unverified email write (`POST /users/uid/profile/household` with `email_verified: false`) -> `PERMISSION_DENIED`
-3. UID spoofing in audit create (`uid: "victim_uid"`) -> `PERMISSION_DENIED`
-4. Shadow field injection (`isAdmin: true` or `role: "superadmin"`) -> `PERMISSION_DENIED`
-5. Oversized string DoS (`notes` > 400 chars or `householdName` > 80 chars) -> `PERMISSION_DENIED`
-6. Invalid document ID path poisoning (`auditId: "../../admin"` or 200-char ID) -> `PERMISSION_DENIED`
-7. Client-forged timestamp (`createdAt` != `request.time`) -> `PERMISSION_DENIED`
-8. Mutating immutable `createdAt` on audit update -> `PERMISSION_DENIED`
-9. Negative emission stream injection (`electricityKwh: -500`) -> `PERMISSION_DENIED`
-10. Unbounded array attack (`completedIds` with 50 items) -> `PERMISSION_DENIED`
-11. Unbounded type confusion inside array (`completedIds: [12345]`) -> `PERMISSION_DENIED`
-12. Cross-user collection `list` scraping without owner equality -> `PERMISSION_DENIED`
+## 2. The "Dirty Dozen" Payloads
+1. **Unauthenticated Write**: `auth = null`, creating `/users/user_1` -> `PERMISSION_DENIED`.
+2. **Unverified Email Spoof**: `auth = { uid: 'user_1', token: { email_verified: false } }` -> `PERMISSION_DENIED`.
+3. **Cross-User PII Read**: `auth = { uid: 'attacker_1', token: { email_verified: true } }` reading `/users/victim_1` -> `PERMISSION_DENIED`.
+4. **User Enumeration (`list`)**: `auth = { uid: 'user_1', token: { email_verified: true } }` listing `/users` -> `PERMISSION_DENIED`.
+5. **UID Spoofing on Create**: `auth.uid = 'user_1'`, creating `/users/user_1` with `uid: 'user_2'` -> `PERMISSION_DENIED`.
+6. **Shadow Field Injection on Create**: Payload includes undeclared `"isAdmin": true` -> `PERMISSION_DENIED`.
+7. **Shadow Field Injection on Update**: Update payload adds `"role": "superadmin"` -> `PERMISSION_DENIED`.
+8. **Oversized String ("Denial of Wallet")**: `householdName` length > 100 chars -> `PERMISSION_DENIED`.
+9. **Invalid Enum Value**: `unitSystem: "galactic"` -> `PERMISSION_DENIED`.
+10. **Out-of-Bounds Numeric Value**: `members: 999` or `members: 0` -> `PERMISSION_DENIED`.
+11. **Forged Client Timestamp on Create**: `createdAt` not matching `request.time` -> `PERMISSION_DENIED`.
+12. **Mutating Immutable `createdAt` on Update**: `incoming().createdAt != existing().createdAt` -> `PERMISSION_DENIED`.

@@ -40,21 +40,23 @@ export const CategoryBadge: React.FC<CategoryBadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-semibold rounded-lg border ${
-        size === 'sm' ? 'px-2.5 py-0.5 text-[11px]' : 'px-3 py-1 text-xs'
+      className={`inline-flex items-center gap-1.5 font-medium whitespace-nowrap ${
+        size === 'sm' ? 'text-xs' : 'text-sm'
       }`}
-      style={{
-        backgroundColor: `${meta.color}18`,
-        borderColor: `${meta.color}45`,
-        color: meta.color,
-      }}
     >
-      <Icon className={size === 'sm' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-      <span>{meta.label}</span>
+      <span
+        className="w-2 h-2 rounded-full shrink-0"
+        style={{ backgroundColor: meta.color }}
+        aria-hidden="true"
+      />
+      <Icon className="w-3.5 h-3.5 opacity-75 shrink-0" />
+      <span>{meta.shortLabel}</span>
       {typeof sharePercent === 'number' && (
-        <span className="opacity-80 font-mono">({sharePercent}%)</span>
+        <span className="v22-muted font-mono tabular-nums">{sharePercent}%</span>
       )}
-      {showUnit && <span className="opacity-75 font-mono">({meta.unitMetric})</span>}
+      {showUnit && (
+        <span className="v22-muted font-mono tabular-nums">{meta.unitMetric}</span>
+      )}
     </span>
   );
 };

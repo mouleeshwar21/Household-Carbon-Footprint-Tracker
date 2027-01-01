@@ -26,6 +26,7 @@ import {
 
 interface CarbonContextValue {
   profile: HouseholdProfile;
+  isAuthenticated: boolean;
   firebaseUser: User | null;
   authReady: boolean;
   theme: AppThemeConfig;
@@ -40,6 +41,7 @@ interface CarbonContextValue {
     count: number;
   };
   goalSettings: GoalSettings;
+  curtainPhase: 'idle' | 'holding' | 'peeling';
   showWelcomeModal: boolean;
   lastDeletedRecord: MonthlyAuditRecord | null;
   t: (typeof TRANSLATIONS)['en'];
@@ -100,7 +102,27 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return carbonApi.getGoalSettings(latestKg);
   });
   const [showWelcomeModal, setShowWelcomeModal] = useState<boolean>(false);
+  const [curtainPhase, setCurtainPhase] = useState<'idle' | 'holding' | 'peeling'>('idle');
   const [lastDeletedRecord, setLastDeletedRecord] = useState<MonthlyAuditRecord | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    return sessionStorage.getItem('hct_active_session_v1') === 'true';
+  });
+
+  // Manage the 680ms hold -> 720ms circular iris peel lifecycle
+  useEffect(() => {
+    if (curtainPhase === 'holding') {
+      const holdTimer = window.setTimeout(() => {
+        setCurtainPhase('peeling');
+      }, 680);
+      return () => window.clearTimeout(holdTimer);
+    }
+    if (curtainPhase === 'peeling') {
+      const peelTimer = window.setTimeout(() => {
+        setCurtainPhase('idle');
+      }, 750);
+      return () => window.clearTimeout(peelTimer);
+    }
+  }, [curtainPhase]);
 
   const langMeta = LANGUAGES.find((l) => l.code === profile.language) || LANGUAGES[0];
   const t = TRANSLATIONS[profile.language] || TRANSLATIONS.en;
@@ -122,6 +144,8 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setAuthReady(true);
 
       if (user && user.email) {
+        sessionStorage.setItem('hct_active_session_v1', 'true');
+        setIsAuthenticated(true);
         try {
           const remoteDoc = await fetchFirestoreHouseholdProfile(user.uid);
           if (remoteDoc) {
@@ -306,7 +330,9 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setProfile(withCurrentTheme);
     setRecords(demoRecs);
     setDraftInputs(demoRecs[demoRecs.length - 1].inputs);
-    setShowWelcomeModal(true);
+    sessionStorage.setItem('hct_active_session_v1', 'true');
+    setIsAuthenticated(true);
+    setCurtainPhase('holding');
   }, [profile.theme]);
 
   const loginWithCredentials = useCallback(
@@ -320,7 +346,9 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setProfile(withTheme);
       setRecords(signedRecs);
       setDraftInputs(signedRecs[signedRecs.length - 1].inputs);
-      setShowWelcomeModal(true);
+      sessionStorage.setItem('hct_active_session_v1', 'true');
+      setIsAuthenticated(true);
+      setCurtainPhase('holding');
     },
     [profile.theme]
   );
@@ -328,7 +356,9 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const signInWithGoogle = useCallback(async () => {
     const cred = await signInWithPopup(auth, googleProvider);
     if (cred.user) {
-      setShowWelcomeModal(true);
+      sessionStorage.setItem('hct_active_session_v1', 'true');
+      setIsAuthenticated(true);
+      setCurtainPhase('holding');
     }
   }, []);
 
@@ -356,6 +386,9 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setProfile(withTheme);
       setRecords(newRecs);
       setDraftInputs(newRecs[newRecs.length - 1].inputs);
+      sessionStorage.setItem('hct_active_session_v1', 'true');
+      setIsAuthenticated(true);
+      setCurtainPhase('holding');
 
       if (firebaseUser) {
         await upsertFirestoreHouseholdProfile(firebaseUser.uid, {
@@ -371,8 +404,6 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           language: withTheme.language,
         });
       }
-
-      setShowWelcomeModal(true);
     },
     [profile.theme, firebaseUser]
   );
@@ -382,6 +413,9 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       await firebaseSignOut(auth);
     }
     const { profile: guestProf, records: guestRecs } = carbonApi.logoutHousehold();
+    sessionStorage.removeItem('hct_active_session_v1');
+    setIsAuthenticated(false);
+    setCurtainPhase('idle');
     setProfile(guestProf);
     setRecords(guestRecs);
     setDraftInputs(guestRecs[guestRecs.length - 1].inputs);
@@ -399,6 +433,7 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <CarbonContext.Provider
       value={{
         profile,
+        isAuthenticated,
         firebaseUser,
         authReady,
         theme,
@@ -407,6 +442,7 @@ export const CarbonProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         adoptedQuickWins,
         adoptedSavings,
         goalSettings,
+        curtainPhase,
         showWelcomeModal,
         lastDeletedRecord,
         t,

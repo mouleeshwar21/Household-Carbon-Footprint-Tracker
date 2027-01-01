@@ -27,7 +27,7 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
   const unitShort = unitSystem === 'imperial' ? 'lbs' : 'kg';
 
   const chartData = records.map((rec) => ({
-    month: rec.label.split(' ')[0].slice(0, 3) + ' ' + rec.month.slice(2, 4),
+    month: rec.label.split(' ')[0].slice(0, 3) + " '" + rec.month.slice(2, 4),
     total: Number((rec.result.totalKgCO2e * mult).toFixed(1)),
     perCapita: Number((rec.result.perCapitaKgCO2e * mult).toFixed(1)),
   }));
@@ -37,59 +37,55 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
   );
 
   return (
-    <div className="v22-card rounded-[24px] p-6 flex flex-col justify-between h-full">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+    <div
+      className="v22-card v22-shimmer rounded-[24px] p-6 flex flex-col justify-between h-full"
+      style={{ '--reveal-delay': '180ms' } as React.CSSProperties}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-          <div className="flex items-center gap-2 text-xs opacity-65 mb-1">
-            <span>Longitudinal Trajectory</span>
-            <span aria-hidden="true">·</span>
-            <span>Total vs Per-Capita</span>
-          </div>
-          <h3 className="text-base font-bold">
-            Historical Multi-Month Carbon Trend
+          <p className="text-xs v22-muted">Trend · {records.length} cycles</p>
+          <h3 className="text-base font-bold tracking-tight mt-0.5">
+            Monthly emissions over time
           </h3>
         </div>
-        <div className="flex items-center gap-4 text-xs opacity-80">
-          <span className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-4 text-xs v22-muted">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <span
               className="w-2.5 h-2.5 rounded-full inline-block"
               style={{ backgroundColor: theme.chartPrimary }}
             />
-            Household Total ({unitShort})
+            Total ({unitShort})
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <span
               className="w-2.5 h-2.5 rounded-full inline-block"
               style={{ backgroundColor: theme.chartSecondary }}
             />
-            Per-Capita ({unitShort})
+            Per person ({unitShort})
           </span>
         </div>
       </div>
 
-      <div className="h-56 w-full">
+      <div className="h-60 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+          <AreaChart data={chartData} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
             <defs>
               <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor={theme.chartPrimary} stopOpacity={0.28} />
+                <stop offset="5%" stopColor={theme.chartPrimary} stopOpacity={0.26} />
                 <stop offset="95%" stopColor={theme.chartPrimary} stopOpacity={0.0} />
               </linearGradient>
               <linearGradient id="colorPerCapita" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor={theme.chartSecondary} stopOpacity={0.24} />
+                <stop offset="5%" stopColor={theme.chartSecondary} stopOpacity={0.22} />
                 <stop offset="95%" stopColor={theme.chartSecondary} stopOpacity={0.0} />
               </linearGradient>
             </defs>
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke={theme.chartGrid}
-              vertical={false}
-            />
+            <CartesianGrid strokeDasharray="3 3" stroke={theme.chartGrid} vertical={false} />
             <XAxis
               dataKey="month"
               tick={{ fontSize: 12, fill: theme.chartText }}
-              axisLine={{ stroke: theme.chartGrid }}
+              axisLine={false}
               tickLine={false}
+              dy={8}
             />
             <YAxis
               tick={{ fontSize: 12, fill: theme.chartText }}
@@ -103,30 +99,48 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                 borderRadius: '0.75rem',
                 fontSize: '12px',
                 color: theme.isDark ? '#f8fafc' : '#111827',
+                boxShadow: '0 10px 25px -8px rgba(0,0,0,0.18)',
               }}
             />
             <ReferenceLine
               y={parisPerCapita}
               stroke={theme.chartPrimary}
               strokeDasharray="4 4"
+              strokeOpacity={0.65}
+              label={{
+                value: `1.5°C target (${parisPerCapita})`,
+                position: 'insideTopRight',
+                fill: theme.chartPrimary,
+                fontSize: 11,
+              }}
             />
             <Area
               type="monotone"
               dataKey="total"
-              name={`Household Total (${unitShort})`}
+              name={`Household total (${unitShort})`}
               stroke={theme.chartPrimary}
-              strokeWidth={2.5}
+              strokeWidth={2.25}
               fillOpacity={1}
               fill="url(#colorTotal)"
+              activeDot={{ r: 5 }}
+              isAnimationActive={true}
+              animationBegin={180}
+              animationDuration={850}
+              animationEasing="ease-out"
             />
             <Area
               type="monotone"
               dataKey="perCapita"
-              name={`Per-Capita (${unitShort})`}
+              name={`Per person (${unitShort})`}
               stroke={theme.chartSecondary}
-              strokeWidth={2.5}
+              strokeWidth={2.25}
               fillOpacity={1}
               fill="url(#colorPerCapita)"
+              activeDot={{ r: 5 }}
+              isAnimationActive={true}
+              animationBegin={280}
+              animationDuration={850}
+              animationEasing="ease-out"
             />
           </AreaChart>
         </ResponsiveContainer>

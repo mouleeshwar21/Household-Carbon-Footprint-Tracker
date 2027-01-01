@@ -1,852 +1,925 @@
-import {
-  ActivityInputs,
-  AuditComputationResult,
-  CarbonAudit,
-  CurrencyCode,
-  HabitItem,
-  QuickWinAction,
-  RegionId,
-  StreamBreakdownItem,
-  StreamKey,
-  ThemeMeta,
-  UnitSystem,
-} from '../types/carbon';
+export type UnitSystem = 'metric' | 'imperial';
 
-export const PARIS_TARGET_PER_PERSON_KG = 167;
-export const TREE_ABSORPTION_KG_PER_YEAR = 22;
+export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'INR' | 'JPY' | 'BRL' | 'KES' | 'NGN';
 
-export const STREAM_META: Record<
-  StreamKey,
+export interface CurrencyConfig {
+  code: CurrencyCode;
+  symbol: string;
+  name: string;
+  rateFromUSD: number;
+  locale: string;
+}
+
+export const CURRENCIES: Record<CurrencyCode, CurrencyConfig> = {
+  USD: { code: 'USD', symbol: '$', name: 'US Dollar', rateFromUSD: 1, locale: 'en-US' },
+  EUR: { code: 'EUR', symbol: '€', name: 'Euro', rateFromUSD: 0.92, locale: 'de-DE' },
+  GBP: { code: 'GBP', symbol: '£', name: 'British Pound', rateFromUSD: 0.79, locale: 'en-GB' },
+  INR: { code: 'INR', symbol: '₹', name: 'Indian Rupee', rateFromUSD: 83.5, locale: 'en-IN' },
+  JPY: { code: 'JPY', symbol: '¥', name: 'Japanese Yen', rateFromUSD: 154.0, locale: 'ja-JP' },
+  BRL: { code: 'BRL', symbol: 'R$', name: 'Brazilian Real', rateFromUSD: 5.15, locale: 'pt-BR' },
+  KES: { code: 'KES', symbol: 'KSh', name: 'Kenyan Shilling', rateFromUSD: 131.0, locale: 'en-KE' },
+  NGN: { code: 'NGN', symbol: '₦', name: 'Nigerian Naira', rateFromUSD: 1480.0, locale: 'en-NG' },
+};
+
+export interface RegionGridPreset {
+  id: string;
+  name: string;
+  authority: string;
+  factorKgPerKwh: number;
+  nationalMonthlyPerCapitaKg: number;
+  defaultCurrency: CurrencyCode;
+  defaultUnit: UnitSystem;
+  climateZone: 'tropical' | 'temperate' | 'continental' | 'arid';
+}
+
+export const REGION_GRID_PRESETS: RegionGridPreset[] = [
   {
-    label: string;
-    shortLabel: string;
-    emoji: string;
-    color: string;
-    metricUnit: string;
-    imperialUnit: string;
-  }
-> = {
-  electricity: {
-    label: 'Electricity',
-    shortLabel: 'Power',
-    emoji: '⚡',
-    color: '#F59E0B',
-    metricUnit: 'kWh',
-    imperialUnit: 'kWh',
+    id: 'IN',
+    name: 'India',
+    authority: 'CEA India / IEA',
+    factorKgPerKwh: 0.82,
+    nationalMonthlyPerCapitaKg: 175,
+    defaultCurrency: 'INR',
+    defaultUnit: 'metric',
+    climateZone: 'tropical',
   },
-  lpg: {
-    label: 'Cooking Gas / LPG',
-    shortLabel: 'LPG',
+  {
+    id: 'global',
+    name: 'Global Average',
+    authority: 'IEA Global Grid Average',
+    factorKgPerKwh: 0.44,
+    nationalMonthlyPerCapitaKg: 390,
+    defaultCurrency: 'USD',
+    defaultUnit: 'metric',
+    climateZone: 'temperate',
+  },
+  {
+    id: 'US',
+    name: 'United States',
+    authority: 'EPA eGRID Average',
+    factorKgPerKwh: 0.37,
+    nationalMonthlyPerCapitaKg: 1180,
+    defaultCurrency: 'USD',
+    defaultUnit: 'imperial',
+    climateZone: 'continental',
+  },
+  {
+    id: 'EU',
+    name: 'European Union',
+    authority: 'EEA Average',
+    factorKgPerKwh: 0.23,
+    nationalMonthlyPerCapitaKg: 540,
+    defaultCurrency: 'EUR',
+    defaultUnit: 'metric',
+    climateZone: 'temperate',
+  },
+  {
+    id: 'GB',
+    name: 'United Kingdom',
+    authority: 'DEFRA UK Grid',
+    factorKgPerKwh: 0.19,
+    nationalMonthlyPerCapitaKg: 450,
+    defaultCurrency: 'GBP',
+    defaultUnit: 'metric',
+    climateZone: 'temperate',
+  },
+  {
+    id: 'FR',
+    name: 'France',
+    authority: 'Low-Carbon Nuclear/Hydro (RTE)',
+    factorKgPerKwh: 0.05,
+    nationalMonthlyPerCapitaKg: 360,
+    defaultCurrency: 'EUR',
+    defaultUnit: 'metric',
+    climateZone: 'temperate',
+  },
+  {
+    id: 'BR_NO',
+    name: 'Brazil / Norway',
+    authority: 'High-Renewable / Hydro Grid',
+    factorKgPerKwh: 0.08,
+    nationalMonthlyPerCapitaKg: 220,
+    defaultCurrency: 'BRL',
+    defaultUnit: 'metric',
+    climateZone: 'tropical',
+  },
+  {
+    id: 'AU',
+    name: 'Australia',
+    authority: 'NGA National Grid Average',
+    factorKgPerKwh: 0.65,
+    nationalMonthlyPerCapitaKg: 1210,
+    defaultCurrency: 'USD',
+    defaultUnit: 'metric',
+    climateZone: 'arid',
+  },
+  {
+    id: 'AF',
+    name: 'East & West Africa Regional Grids',
+    authority: 'UNFCCC / Regional Power Pools',
+    factorKgPerKwh: 0.48,
+    nationalMonthlyPerCapitaKg: 110,
+    defaultCurrency: 'KES',
+    defaultUnit: 'metric',
+    climateZone: 'tropical',
+  },
+];
+
+// The 8 Fixed Household Carbon Activity Streams (Consistent Color System across ALL charts, badges, icons)
+export type ActivityStreamKey =
+  | 'electricity'
+  | 'cookingGas'
+  | 'petrol'
+  | 'diesel'
+  | 'airTravel'
+  | 'naturalGas'
+  | 'water'
+  | 'waste';
+
+export type EmissionCategoryKey = 'electricity' | 'cookingHeating' | 'mobility' | 'waterWaste';
+
+export interface StreamMeta {
+  key: ActivityStreamKey;
+  groupKey: EmissionCategoryKey;
+  label: string;
+  shortLabel: string;
+  emoji: string;
+  color: string; // Hex color from Section 0.C
+  factorKgPerUnit: number;
+  unitMetric: string;
+  unitImperial: string;
+  source: string;
+  whatItCovers: string;
+  contextHint: string;
+  sliderMax: number;
+  sliderStep: number;
+  budgetWeight: number;
+  inputField: keyof ActivityInputsMetric;
+  conversionType: 'kwh' | 'mass' | 'liquidFuel' | 'distance' | 'naturalGas' | 'waterVolume';
+}
+
+export const STREAM_KEYS: ActivityStreamKey[] = [
+  'electricity',
+  'cookingGas',
+  'petrol',
+  'diesel',
+  'airTravel',
+  'naturalGas',
+  'water',
+  'waste',
+];
+
+export const STREAM_METADATA: Record<ActivityStreamKey, StreamMeta> = {
+  electricity: {
+    key: 'electricity',
+    groupKey: 'electricity',
+    label: 'Electricity',
+    shortLabel: 'Electricity',
+    emoji: '⚡',
+    color: '#F59E0B', // amber-500
+    factorKgPerUnit: 0.82,
+    unitMetric: 'kWh/mo',
+    unitImperial: 'kWh/mo',
+    source: 'CEA India / IEA',
+    whatItCovers: 'Lights, fans, AC, fridge, washing machine, TV, charging devices',
+    contextHint: 'Average Indian household: ~150–250 kWh/month · Summer AC home: ~450 kWh/month',
+    sliderMax: 1500,
+    sliderStep: 10,
+    budgetWeight: 0.28,
+    inputField: 'electricityKwh',
+    conversionType: 'kwh',
+  },
+  cookingGas: {
+    key: 'cookingGas',
+    groupKey: 'cookingHeating',
+    label: 'Cooking Gas (LPG)',
+    shortLabel: 'Cooking Gas',
     emoji: '🔥',
-    color: '#EF4444',
-    metricUnit: 'kg',
-    imperialUnit: 'lbs',
+    color: '#EF4444', // red-500
+    factorKgPerUnit: 2.98,
+    unitMetric: 'kg/mo',
+    unitImperial: 'lbs/mo',
+    source: 'IPCC 2006',
+    whatItCovers: 'Daily cooking — stove burners, boiling, frying (1 cylinder ≈ 14.2 kg)',
+    contextHint: '1 standard domestic LPG cylinder = 14.2 kg (~42.3 kg CO₂e)',
+    sliderMax: 50,
+    sliderStep: 0.5,
+    budgetWeight: 0.14,
+    inputField: 'lpgKg',
+    conversionType: 'mass',
   },
   petrol: {
-    label: 'Petrol',
+    key: 'petrol',
+    groupKey: 'mobility',
+    label: 'Petrol (Car/Bike)',
     shortLabel: 'Petrol',
     emoji: '⛽',
-    color: '#8B5CF6',
-    metricUnit: 'L',
-    imperialUnit: 'gal',
+    color: '#8B5CF6', // violet-500
+    factorKgPerUnit: 2.31,
+    unitMetric: 'litres/mo',
+    unitImperial: 'gallons/mo',
+    source: 'DEFRA / EPA',
+    whatItCovers: 'Daily commute, school runs, errands by petrol car or two-wheeler',
+    contextHint: 'Typical urban commuter: ~40–75 litres/month (15 km/day commute)',
+    sliderMax: 300,
+    sliderStep: 2,
+    budgetWeight: 0.18,
+    inputField: 'petrolLitres',
+    conversionType: 'liquidFuel',
   },
   diesel: {
-    label: 'Diesel',
+    key: 'diesel',
+    groupKey: 'mobility',
+    label: 'Diesel (Car/Generator)',
     shortLabel: 'Diesel',
     emoji: '🚛',
-    color: '#6366F1',
-    metricUnit: 'L',
-    imperialUnit: 'gal',
+    color: '#6366F1', // indigo-500
+    factorKgPerUnit: 2.68,
+    unitMetric: 'litres/mo',
+    unitImperial: 'gallons/mo',
+    source: 'DEFRA / EPA',
+    whatItCovers: 'Diesel SUV/car commute and backup diesel generator usage',
+    contextHint: 'Zero for non-diesel households · SUV highway commute: ~45–90 litres/month',
+    sliderMax: 250,
+    sliderStep: 2,
+    budgetWeight: 0.08,
+    inputField: 'dieselLitres',
+    conversionType: 'liquidFuel',
   },
   airTravel: {
+    key: 'airTravel',
+    groupKey: 'mobility',
     label: 'Air Travel',
-    shortLabel: 'Flights',
+    shortLabel: 'Air Travel',
     emoji: '✈️',
-    color: '#06B6D4',
-    metricUnit: 'km',
-    imperialUnit: 'mi',
+    color: '#06B6D4', // cyan-500
+    factorKgPerUnit: 0.115,
+    unitMetric: 'p-km/mo',
+    unitImperial: 'p-mi/mo',
+    source: 'ICAO RFI',
+    whatItCovers: 'Domestic and international passenger flights',
+    contextHint: '1 short domestic flight (Delhi–Mumbai) ≈ 1,150 passenger-km (~132 kg CO₂e)',
+    sliderMax: 5000,
+    sliderStep: 50,
+    budgetWeight: 0.10,
+    inputField: 'aviationKm',
+    conversionType: 'distance',
   },
-  png: {
-    label: 'Piped Natural Gas',
-    shortLabel: 'PNG',
+  naturalGas: {
+    key: 'naturalGas',
+    groupKey: 'cookingHeating',
+    label: 'Piped Natural Gas (PNG)',
+    shortLabel: 'Natural Gas',
     emoji: '🔶',
-    color: '#F97316',
-    metricUnit: 'm³',
-    imperialUnit: 'ft³',
+    color: '#F97316', // orange-500
+    factorKgPerUnit: 2.02,
+    unitMetric: 'm³/mo',
+    unitImperial: 'therms/mo',
+    source: 'EPA',
+    whatItCovers: 'Gas geysers, PNG cooking connections, room heaters',
+    contextHint: 'Typical PNG kitchen + water heater household: ~15–30 m³/month',
+    sliderMax: 150,
+    sliderStep: 1,
+    budgetWeight: 0.10,
+    inputField: 'naturalGasM3',
+    conversionType: 'naturalGas',
   },
   water: {
-    label: 'Water',
+    key: 'water',
+    groupKey: 'waterWaste',
+    label: 'Water Consumption',
     shortLabel: 'Water',
     emoji: '💧',
-    color: '#3B82F6',
-    metricUnit: 'm³',
-    imperialUnit: 'gal',
+    color: '#3B82F6', // blue-500
+    factorKgPerUnit: 0.344,
+    unitMetric: 'm³/mo',
+    unitImperial: 'gal/mo',
+    source: 'DEFRA / UK Water',
+    whatItCovers: 'Drinking, bathing, cleaning, washing — municipal pumping & treatment',
+    contextHint: '4-person household average: ~15–22 m³/month (135 L/person/day)',
+    sliderMax: 80,
+    sliderStep: 1,
+    budgetWeight: 0.05,
+    inputField: 'waterM3',
+    conversionType: 'waterVolume',
   },
   waste: {
+    key: 'waste',
+    groupKey: 'waterWaste',
     label: 'Household Waste',
     shortLabel: 'Waste',
     emoji: '♻️',
-    color: '#84CC16',
-    metricUnit: 'kg',
-    imperialUnit: 'lbs',
+    color: '#84CC16', // lime-500
+    factorKgPerUnit: 0.52,
+    unitMetric: 'kg/mo',
+    unitImperial: 'lbs/mo',
+    source: 'IPCC Landfill CH₄',
+    whatItCovers: 'Kitchen waste, packaging, non-recyclables sent to landfill',
+    contextHint: 'Typical urban family: ~35–55 kg/month · Home composting cuts 60%',
+    sliderMax: 150,
+    sliderStep: 1,
+    budgetWeight: 0.07,
+    inputField: 'solidWasteKg',
+    conversionType: 'mass',
   },
 };
 
-export interface RegionalPreset {
-  id: RegionId;
-  name: string;
-  shortName: string;
-  gridKgPerKwh: number;
-  avgPerPersonMonthlyKg: number;
-  defaultCurrency: CurrencyCode;
-  sourceLabel: string;
-}
-
-export const REGIONAL_PRESETS: Record<RegionId, RegionalPreset> = {
-  IN: {
-    id: 'IN',
-    name: 'India (CEA Grid)',
-    shortName: 'India',
-    gridKgPerKwh: 0.82,
-    avgPerPersonMonthlyKg: 195,
-    defaultCurrency: 'INR',
-    sourceLabel: 'CEA CO₂ Baseline v19',
-  },
-  GLOBAL: {
-    id: 'GLOBAL',
-    name: 'Global Average',
-    shortName: 'Global',
-    gridKgPerKwh: 0.475,
-    avgPerPersonMonthlyKg: 390,
-    defaultCurrency: 'USD',
-    sourceLabel: 'IEA World Energy Outlook',
-  },
-  US: {
-    id: 'US',
-    name: 'United States (eGRID)',
-    shortName: 'USA',
-    gridKgPerKwh: 0.386,
-    avgPerPersonMonthlyKg: 1180,
-    defaultCurrency: 'USD',
-    sourceLabel: 'US EPA eGRID',
-  },
-  EU: {
-    id: 'EU',
-    name: 'European Union',
-    shortName: 'EU-27',
-    gridKgPerKwh: 0.256,
-    avgPerPersonMonthlyKg: 520,
-    defaultCurrency: 'EUR',
-    sourceLabel: 'EEA Carbon Intensity',
-  },
-  UK: {
-    id: 'UK',
-    name: 'United Kingdom',
-    shortName: 'UK',
-    gridKgPerKwh: 0.207,
-    avgPerPersonMonthlyKg: 440,
-    defaultCurrency: 'GBP',
-    sourceLabel: 'UK DESNZ / DEFRA',
-  },
-  FR: {
-    id: 'FR',
-    name: 'France (Nuclear + Renewables)',
-    shortName: 'France',
-    gridKgPerKwh: 0.056,
-    avgPerPersonMonthlyKg: 380,
-    defaultCurrency: 'EUR',
-    sourceLabel: 'RTE France',
-  },
-  BR_NO: {
-    id: 'BR_NO',
-    name: 'Brazil / Norway (Hydro)',
-    shortName: 'Hydro Grid',
-    gridKgPerKwh: 0.072,
-    avgPerPersonMonthlyKg: 240,
-    defaultCurrency: 'BRL',
-    sourceLabel: 'IEA Hydro Benchmark',
-  },
-  AU: {
-    id: 'AU',
-    name: 'Australia',
-    shortName: 'Australia',
-    gridKgPerKwh: 0.656,
-    avgPerPersonMonthlyKg: 1220,
-    defaultCurrency: 'USD',
-    sourceLabel: 'DCCEEW Australia',
-  },
-  AFR: {
-    id: 'AFR',
-    name: 'East / West Africa',
-    shortName: 'Africa',
-    gridKgPerKwh: 0.49,
-    avgPerPersonMonthlyKg: 110,
-    defaultCurrency: 'KES',
-    sourceLabel: 'IRENA Regional Factors',
-  },
-};
-
-export const CURRENCY_CONFIG: Record<
-  CurrencyCode,
-  { symbol: string; rateFromUsd: number; locale: string; label: string }
-> = {
-  INR: { symbol: '₹', rateFromUsd: 84.0, locale: 'en-IN', label: 'INR (₹)' },
-  USD: { symbol: '$', rateFromUsd: 1.0, locale: 'en-US', label: 'USD ($)' },
-  EUR: { symbol: '€', rateFromUsd: 0.92, locale: 'de-DE', label: 'EUR (€)' },
-  GBP: { symbol: '£', rateFromUsd: 0.79, locale: 'en-GB', label: 'GBP (£)' },
-  JPY: { symbol: '¥', rateFromUsd: 154.0, locale: 'ja-JP', label: 'JPY (¥)' },
-  BRL: { symbol: 'R$', rateFromUsd: 5.75, locale: 'pt-BR', label: 'BRL (R$)' },
-  KES: { symbol: 'KSh', rateFromUsd: 129.0, locale: 'en-KE', label: 'KES (KSh)' },
-  NGN: { symbol: '₦', rateFromUsd: 1650.0, locale: 'en-NG', label: 'NGN (₦)' },
-};
-
-export const THEMES_CATALOG: ThemeMeta[] = [
-  {
-    id: 'botanical-sage',
-    name: 'Botanical Sage',
-    mode: 'light',
-    description: 'Soft mint & deep forest with warm gold accents',
-    swatches: ['#f2f7f4', '#132a26', '#fcd34d'],
-  },
-  {
-    id: 'emerald-obsidian',
-    name: 'Emerald Obsidian',
-    mode: 'dark',
-    description: 'Dark frosted glass & luminous mint',
-    swatches: ['#071411', '#0d211c', '#34d399'],
-  },
-  {
-    id: 'v22-blue-white',
-    name: 'Ocean Blue & White',
-    mode: 'light',
-    description: 'Crisp sapphire & frosted porcelain glass',
-    swatches: ['#f3f7fc', '#1d4ed8', '#ffffff'],
-  },
-  {
-    id: 'midnight-aurora',
-    name: 'Midnight Aurora',
-    mode: 'dark',
-    description: 'Deep cyber indigo & electric cyan',
-    swatches: ['#060d1f', '#0d1834', '#22d3ee'],
-  },
-  {
-    id: 'warm-alabaster',
-    name: 'Warm Alabaster',
-    mode: 'light',
-    description: 'Editorial sand, espresso & terracotta',
-    swatches: ['#f8f5ef', '#29211c', '#c2410c'],
-  },
-  {
-    id: 'nordic-frost',
-    name: 'Nordic Frost',
-    mode: 'light',
-    description: 'Arctic slate & deep maritime navy',
-    swatches: ['#eef3f7', '#0f2942', '#0284c7'],
-  },
+export const STREAM_KEYS_ORDERED: ActivityStreamKey[] = [
+  'electricity',
+  'cookingGas',
+  'petrol',
+  'diesel',
+  'airTravel',
+  'naturalGas',
+  'water',
+  'waste',
 ];
 
-export const FACTORS = {
-  lpgKg: 2.98,
-  petrolL: 2.31,
-  dieselL: 2.68,
-  airTravelKm: 0.115,
-  pngM3: 2.02,
-  waterM3: 0.344,
-  wasteKg: 0.52,
-  compostCreditKg: 0.4,
-  evKwhPerKm: 0.16,
-  motorcycleKm: 0.084,
-  transitKm: 0.041,
-  biomassKg: 0.12,
-  heatPumpCopDivisor: 2.8,
+// Scientific deterministic factors (stored internally in Metric base units)
+export const EMISSION_FACTORS = {
+  electricity: {
+    defaultGridKgPerKwh: 0.82,
+    rooftopSolarKgPerKwh: 0.0,
+  },
+  cookingHeating: {
+    lpgKgPerKg: 2.98,
+    pngKgPerM3: 2.02,
+    pngKgPerTherm: 5.3,
+    keroseneKgPerLitre: 2.54,
+    biomassKgPerKg: 1.75,
+  },
+  mobility: {
+    petrolKgPerLitre: 2.31,
+    petrolKgPerGallon: 8.78,
+    dieselKgPerLitre: 2.68,
+    dieselKgPerGallon: 10.18,
+    evKwhPerKm: 0.18,
+    motorcycleKgPerKm: 0.075,
+    publicTransitKgPerKm: 0.035,
+    aviationKgPerKm: 0.115,
+  },
+  waterWaste: {
+    waterKgPerM3: 0.344,
+    solidWasteKgPerKg: 0.52,
+    compostingCreditKgPerKg: -0.40,
+  },
+  benchmarks: {
+    parisMonthlyPerCapitaKg: 167, // 2.0 tonnes CO2e / year = 167 kg/person/month
+    treeAnnualAbsorptionKg: 22, // 1 mature tree absorbs ~22 kg CO2/year
+  },
 };
 
-const KG_TO_LB = 2.20462262;
-const L_TO_GAL = 0.264172052;
-const KM_TO_MI = 0.621371192;
-const M3_TO_FT3 = 35.3146667;
-const M3_TO_GAL = 264.172052;
+// Unit conversion constants (Zero-loss bidirectional conversion)
+export const CONVERSIONS = {
+  KG_TO_LBS: 2.20462262185,
+  LITRE_TO_GAL: 0.26417205236,
+  M3_TO_THERM: 0.38119,
+  M3_WATER_TO_GAL: 264.17205236,
+  KM_TO_MILES: 0.62137119224,
+  M2_TO_SQFT: 10.7639104167,
+};
 
-export function toDisplayAmount(
-  metricVal: number,
-  kind: 'kwh' | 'mass' | 'liquidFuel' | 'distance' | 'gasVol' | 'waterVol',
-  unitSystem: UnitSystem
+export interface ActivityInputsMetric {
+  regionId: string;
+  customGridFactorKgPerKwh?: number | null;
+  solarOffsetPercent: number;
+
+  // 1. Electricity
+  electricityKwh: number;
+  solarNetMeteringKwh: number;
+
+  // 2. Cooking & Heating
+  lpgKg: number;
+  naturalGasM3: number;
+  heatingOilKeroseneLitres: number;
+  biomassFirewoodKg: number;
+  heatPumpInductionKwh: number;
+
+  // 3. Transport & Mobility
+  petrolLitres: number;
+  dieselLitres: number;
+  evKm: number;
+  motorcycleKm: number;
+  publicTransitKm: number;
+  aviationKm: number;
+
+  // 4. Water & Waste
+  waterM3: number;
+  solidWasteKg: number;
+  compostedWasteKg: number;
+
+  // Household context
+  householdMembers: number;
+}
+
+export interface StreamBreakdownItem {
+  key: ActivityStreamKey;
+  label: string;
+  shortLabel: string;
+  emoji: string;
+  color: string;
+  rawInputMetric: number;
+  unitLabel: string;
+  factorLabel: string;
+  source: string;
+  kgCO2e: number;
+  displayValue: number;
+  sharePercent: number;
+  fairShareBudgetKg: number;
+}
+
+export interface CategoryBreakdownItem {
+  key: EmissionCategoryKey;
+  label: string;
+  kgCO2e: number;
+  displayValue: number;
+  sharePercent: number;
+  fairShareBudgetKg: number;
+}
+
+export type ScopeKey = 'scope1' | 'scope2' | 'scope3';
+
+export interface ScopeBreakdownItem {
+  key: ScopeKey;
+  title: string;
+  subtitle: string;
+  kgCO2e: number;
+  displayValue: number;
+  sharePercent: number;
+}
+
+export interface OffsetSummary {
+  solarAvoidedKg: number;
+  compostAvoidedKg: number;
+  totalAvoidedKg: number;
+  displayTotalAvoided: number;
+}
+
+export interface InputValidationResult {
+  sanitized: ActivityInputsMetric;
+  errors: string[];
+  warnings: string[];
+  isValid: boolean;
+}
+
+export interface CalculationResult {
+  totalKgCO2e: number;
+  totalDisplay: number;
+  perCapitaKgCO2e: number;
+  perCapitaDisplay: number;
+  effectiveGridFactorKgPerKwh: number;
+  streams: Record<ActivityStreamKey, StreamBreakdownItem>;
+  streamList: StreamBreakdownItem[];
+  peakStream: StreamBreakdownItem;
+  categories: Record<EmissionCategoryKey, CategoryBreakdownItem>;
+  categoryList: CategoryBreakdownItem[];
+  peakCategory: CategoryBreakdownItem;
+  scopes: Record<ScopeKey, ScopeBreakdownItem>;
+  scopeList: ScopeBreakdownItem[];
+  offsets: OffsetSummary;
+  parisTargetPerCapitaKg: number;
+  parisTargetTotalKg: number;
+  parisAlignmentRatio: number;
+  parisScoreStatus: 'aligned' | 'moderate' | 'high';
+  isParisAligned: boolean;
+  nationalAveragePerCapitaKg: number;
+  vsNationalAveragePercent: number;
+  unitLabel: 'kg CO₂e' | 'lbs CO₂e';
+}
+
+export function getRegionPreset(regionId: string): RegionGridPreset {
+  return REGION_GRID_PRESETS.find((r) => r.id === regionId) || REGION_GRID_PRESETS[0];
+}
+
+export function getEffectiveGridFactor(
+  inputs: Pick<ActivityInputsMetric, 'regionId' | 'customGridFactorKgPerKwh' | 'solarOffsetPercent'>
 ): number {
-  if (unitSystem === 'metric') return metricVal;
-  switch (kind) {
-    case 'kwh':
-      return metricVal;
-    case 'mass':
-      return metricVal * KG_TO_LB;
-    case 'liquidFuel':
-      return metricVal * L_TO_GAL;
-    case 'distance':
-      return metricVal * KM_TO_MI;
-    case 'gasVol':
-      return metricVal * M3_TO_FT3;
-    case 'waterVol':
-      return metricVal * M3_TO_GAL;
-  }
+  const preset = getRegionPreset(inputs.regionId);
+  const baseFactor =
+    typeof inputs.customGridFactorKgPerKwh === 'number' && inputs.customGridFactorKgPerKwh >= 0
+      ? inputs.customGridFactorKgPerKwh
+      : preset.factorKgPerKwh;
+  const solarRatio = Math.min(100, Math.max(0, inputs.solarOffsetPercent || 0)) / 100;
+  return Number((baseFactor * (1 - solarRatio)).toFixed(4));
 }
 
-export function fromDisplayAmount(
-  displayVal: number,
-  kind: 'kwh' | 'mass' | 'liquidFuel' | 'distance' | 'gasVol' | 'waterVol',
-  unitSystem: UnitSystem
-): number {
-  if (unitSystem === 'metric') return displayVal;
-  switch (kind) {
-    case 'kwh':
-      return displayVal;
-    case 'mass':
-      return displayVal / KG_TO_LB;
-    case 'liquidFuel':
-      return displayVal / L_TO_GAL;
-    case 'distance':
-      return displayVal / KM_TO_MI;
-    case 'gasVol':
-      return displayVal / M3_TO_FT3;
-    case 'waterVol':
-      return displayVal / M3_TO_GAL;
-  }
-}
-
-export function formatMass(kg: number, unitSystem: UnitSystem, decimals = 1): string {
-  const val = unitSystem === 'metric' ? kg : kg * KG_TO_LB;
-  const unit = unitSystem === 'metric' ? 'kg' : 'lbs';
-  return `${val.toLocaleString(undefined, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  })} ${unit}`;
-}
-
-export function formatCurrencyFromUsd(usdAmount: number, currency: CurrencyCode): string {
-  const cfg = CURRENCY_CONFIG[currency] || CURRENCY_CONFIG.USD;
-  const converted = usdAmount * cfg.rateFromUsd;
-  return new Intl.NumberFormat(cfg.locale, {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: currency === 'JPY' || currency === 'INR' || currency === 'NGN' ? 0 : 2,
-  }).format(converted);
-}
-
-export function computeAuditBreakdown(
-  inputs: ActivityInputs,
-  regionId: RegionId,
-  members: number,
-  solarOffsetPct: number,
+export function calculateHouseholdFootprint(
+  inputs: ActivityInputsMetric,
   unitSystem: UnitSystem = 'metric'
-): AuditComputationResult {
-  const safeMembers = Math.max(1, Math.round(members || 1));
-  const safeSolar = Math.min(100, Math.max(0, solarOffsetPct || 0));
-  const gridFactor = REGIONAL_PRESETS[regionId]?.gridKgPerKwh ?? REGIONAL_PRESETS.IN.gridKgPerKwh;
+): CalculationResult {
+  const members = Math.max(1, Math.round(inputs.householdMembers || 1));
+  const preset = getRegionPreset(inputs.regionId);
+  const gridFactor = getEffectiveGridFactor(inputs);
 
-  const grossElectricityKg = Math.max(0, inputs.electricityKwh) * gridFactor;
-  const netElectricityKg = grossElectricityKg * (1 - safeSolar / 100);
-  const heatPumpKg =
-    Math.max(0, inputs.heatPumpKwh || 0) * (gridFactor / FACTORS.heatPumpCopDivisor);
-  const evKg = Math.max(0, inputs.evKm || 0) * FACTORS.evKwhPerKm * gridFactor * (1 - safeSolar / 200);
-  const electricityTotalKg = netElectricityKg + heatPumpKg + evKg;
-  const solarSavedKg = grossElectricityKg - netElectricityKg;
+  // 8 Primary Streams
+  const netGridKwh = Math.max(0, (inputs.electricityKwh || 0) - (inputs.solarNetMeteringKwh || 0));
+  const streamElecKg = netGridKwh * gridFactor + (inputs.heatPumpInductionKwh || 0) * gridFactor;
+  const streamLpgKg =
+    (inputs.lpgKg || 0) * EMISSION_FACTORS.cookingHeating.lpgKgPerKg +
+    (inputs.heatingOilKeroseneLitres || 0) * EMISSION_FACTORS.cookingHeating.keroseneKgPerLitre +
+    (inputs.biomassFirewoodKg || 0) * EMISSION_FACTORS.cookingHeating.biomassKgPerKg;
+  const streamPetrolKg =
+    (inputs.petrolLitres || 0) * EMISSION_FACTORS.mobility.petrolKgPerLitre +
+    (inputs.motorcycleKm || 0) * EMISSION_FACTORS.mobility.motorcycleKgPerKm +
+    (inputs.evKm || 0) * EMISSION_FACTORS.mobility.evKwhPerKm * gridFactor +
+    (inputs.publicTransitKm || 0) * EMISSION_FACTORS.mobility.publicTransitKgPerKm;
+  const streamDieselKg = (inputs.dieselLitres || 0) * EMISSION_FACTORS.mobility.dieselKgPerLitre;
+  const streamAirKg = (inputs.aviationKm || 0) * EMISSION_FACTORS.mobility.aviationKgPerKm;
+  const streamPngKg = (inputs.naturalGasM3 || 0) * EMISSION_FACTORS.cookingHeating.pngKgPerM3;
+  const streamWaterKg = (inputs.waterM3 || 0) * EMISSION_FACTORS.waterWaste.waterKgPerM3;
 
-  const lpgKgCo2 =
-    Math.max(0, inputs.lpgKg) * FACTORS.lpgKg +
-    Math.max(0, inputs.biomassKg || 0) * FACTORS.biomassKg;
-  const petrolKgCo2 =
-    Math.max(0, inputs.petrolL) * FACTORS.petrolL +
-    Math.max(0, inputs.motorcycleKm || 0) * FACTORS.motorcycleKm;
-  const dieselKgCo2 =
-    Math.max(0, inputs.dieselL) * FACTORS.dieselL +
-    Math.max(0, inputs.transitKm || 0) * FACTORS.transitKm;
-  const airKgCo2 = Math.max(0, inputs.airTravelKm) * FACTORS.airTravelKm;
-  const pngKgCo2 = Math.max(0, inputs.pngM3) * FACTORS.pngM3;
-  const waterKgCo2 = Math.max(0, inputs.waterM3) * FACTORS.waterM3;
+  const grossWasteKgCO2 = (inputs.solidWasteKg || 0) * EMISSION_FACTORS.waterWaste.solidWasteKgPerKg;
+  const compostCreditKgCO2 =
+    Math.min(inputs.solidWasteKg || 0, inputs.compostedWasteKg || 0) *
+    EMISSION_FACTORS.waterWaste.compostingCreditKgPerKg;
+  const streamWasteKg = Math.max(0, grossWasteKgCO2 + compostCreditKgCO2);
 
-  const grossWasteKg = Math.max(0, inputs.wasteKg) * FACTORS.wasteKg;
-  const compostCredit = Math.max(0, inputs.compostKg) * FACTORS.compostCreditKg;
-  const wasteKgCo2 = Math.max(0, grossWasteKg - compostCredit);
-  const compostSavedKg = Math.min(grossWasteKg, compostCredit);
+  const totalKgCO2e = Math.max(
+    0,
+    streamElecKg +
+      streamLpgKg +
+      streamPetrolKg +
+      streamDieselKg +
+      streamAirKg +
+      streamPngKg +
+      streamWaterKg +
+      streamWasteKg
+  );
+  const perCapitaKgCO2e = totalKgCO2e / members;
 
-  const rawValues: Record<StreamKey, { kg: number; rawDisplay: string }> = {
-    electricity: {
-      kg: electricityTotalKg,
-      rawDisplay: `${Math.round(inputs.electricityKwh)} kWh`,
-    },
-    lpg: {
-      kg: lpgKgCo2,
-      rawDisplay: `${toDisplayAmount(inputs.lpgKg, 'mass', unitSystem).toFixed(1)} ${
-        STREAM_META.lpg[unitSystem === 'metric' ? 'metricUnit' : 'imperialUnit']
-      }`,
-    },
-    petrol: {
-      kg: petrolKgCo2,
-      rawDisplay: `${toDisplayAmount(inputs.petrolL, 'liquidFuel', unitSystem).toFixed(1)} ${
-        STREAM_META.petrol[unitSystem === 'metric' ? 'metricUnit' : 'imperialUnit']
-      }`,
-    },
-    diesel: {
-      kg: dieselKgCo2,
-      rawDisplay: `${toDisplayAmount(inputs.dieselL, 'liquidFuel', unitSystem).toFixed(1)} ${
-        STREAM_META.diesel[unitSystem === 'metric' ? 'metricUnit' : 'imperialUnit']
-      }`,
-    },
-    airTravel: {
-      kg: airKgCo2,
-      rawDisplay: `${Math.round(toDisplayAmount(inputs.airTravelKm, 'distance', unitSystem))} ${
-        STREAM_META.airTravel[unitSystem === 'metric' ? 'metricUnit' : 'imperialUnit']
-      }`,
-    },
-    png: {
-      kg: pngKgCo2,
-      rawDisplay: `${toDisplayAmount(inputs.pngM3, 'gasVol', unitSystem).toFixed(1)} ${
-        STREAM_META.png[unitSystem === 'metric' ? 'metricUnit' : 'imperialUnit']
-      }`,
-    },
-    water: {
-      kg: waterKgCo2,
-      rawDisplay: `${toDisplayAmount(inputs.waterM3, 'waterVol', unitSystem).toFixed(1)} ${
-        STREAM_META.water[unitSystem === 'metric' ? 'metricUnit' : 'imperialUnit']
-      }`,
-    },
-    waste: {
-      kg: wasteKgCo2,
-      rawDisplay: `${toDisplayAmount(inputs.wasteKg, 'mass', unitSystem).toFixed(1)} ${
-        STREAM_META.waste[unitSystem === 'metric' ? 'metricUnit' : 'imperialUnit']
-      }`,
-    },
+  const mult = unitSystem === 'imperial' ? CONVERSIONS.KG_TO_LBS : 1;
+  const parisTargetPerCapitaKg = EMISSION_FACTORS.benchmarks.parisMonthlyPerCapitaKg; // 167
+  const parisTargetTotalKg = parisTargetPerCapitaKg * members;
+
+  const rawStreamValues: Record<ActivityStreamKey, { kg: number; rawInput: number }> = {
+    electricity: { kg: streamElecKg, rawInput: inputs.electricityKwh || 0 },
+    cookingGas: { kg: streamLpgKg, rawInput: inputs.lpgKg || 0 },
+    petrol: { kg: streamPetrolKg, rawInput: inputs.petrolLitres || 0 },
+    diesel: { kg: streamDieselKg, rawInput: inputs.dieselLitres || 0 },
+    airTravel: { kg: streamAirKg, rawInput: inputs.aviationKm || 0 },
+    naturalGas: { kg: streamPngKg, rawInput: inputs.naturalGasM3 || 0 },
+    water: { kg: streamWaterKg, rawInput: inputs.waterM3 || 0 },
+    waste: { kg: streamWasteKg, rawInput: inputs.solidWasteKg || 0 },
   };
 
-  const totalKgCo2e = Object.values(rawValues).reduce((sum, item) => sum + item.kg, 0);
-
-  const streams: StreamBreakdownItem[] = (Object.keys(STREAM_META) as StreamKey[]).map((key) => {
-    const meta = STREAM_META[key];
-    const kgCo2e = Number(rawValues[key].kg.toFixed(2));
-    const sharePct = totalKgCo2e > 0 ? Number(((kgCo2e / totalKgCo2e) * 100).toFixed(1)) : 0;
-    return {
-      key,
+  const streams = {} as Record<ActivityStreamKey, StreamBreakdownItem>;
+  const streamList: StreamBreakdownItem[] = STREAM_KEYS_ORDERED.map((k) => {
+    const meta = STREAM_METADATA[k];
+    const { kg, rawInput } = rawStreamValues[k];
+    const sharePercent = totalKgCO2e > 0 ? (kg / totalKgCO2e) * 100 : 0;
+    const item: StreamBreakdownItem = {
+      key: k,
       label: meta.label,
+      shortLabel: meta.shortLabel,
       emoji: meta.emoji,
       color: meta.color,
-      kgCo2e,
-      sharePct,
-      rawDisplay: rawValues[key].rawDisplay,
+      rawInputMetric: rawInput,
+      unitLabel: unitSystem === 'imperial' ? meta.unitImperial : meta.unitMetric,
+      factorLabel:
+        k === 'electricity'
+          ? `${gridFactor} kg CO₂e/kWh`
+          : `${meta.factorKgPerUnit} kg CO₂e/${meta.unitMetric.replace('/mo', '')}`,
+      source: meta.source,
+      kgCO2e: Number(kg.toFixed(2)),
+      displayValue: Number((kg * mult).toFixed(1)),
+      sharePercent: Number(sharePercent.toFixed(1)),
+      fairShareBudgetKg: Number((parisTargetTotalKg * meta.budgetWeight).toFixed(1)),
     };
+    streams[k] = item;
+    return item;
   });
 
-  const sorted = [...streams].sort((a, b) => b.kgCo2e - a.kgCo2e);
-  const peakStream = sorted[0];
+  const sortedStreams = [...streamList].sort((a, b) => b.kgCO2e - a.kgCO2e);
+  const peakStream = sortedStreams[0] || streamList[0];
 
-  const perPersonKg = totalKgCo2e / safeMembers;
-  const parisTargetTotalKg = PARIS_TARGET_PER_PERSON_KG * safeMembers;
-  const vsParisPct = ((perPersonKg - PARIS_TARGET_PER_PERSON_KG) / PARIS_TARGET_PER_PERSON_KG) * 100;
-  const regionalAvg = REGIONAL_PRESETS[regionId]?.avgPerPersonMonthlyKg ?? 195;
-  const vsRegionalAvgPct = ((perPersonKg - regionalAvg) / regionalAvg) * 100;
-  const treesNeededPerYear = Math.ceil((totalKgCo2e * 12) / TREE_ABSORPTION_KG_PER_YEAR);
+  // 4 Macro Categories (for components using 4-pillar summary)
+  const electricityKg = streamElecKg;
+  const cookingHeatingKg = streamLpgKg + streamPngKg;
+  const mobilityKg = streamPetrolKg + streamDieselKg + streamAirKg;
+  const waterWasteKg = streamWaterKg + streamWasteKg;
 
-  return {
-    totalKgCo2e: Number(totalKgCo2e.toFixed(1)),
-    perPersonKg: Number(perPersonKg.toFixed(1)),
-    parisTargetTotalKg,
-    parisTargetPerPersonKg: PARIS_TARGET_PER_PERSON_KG,
-    vsParisPct: Number(vsParisPct.toFixed(1)),
-    vsRegionalAvgPct: Number(vsRegionalAvgPct.toFixed(1)),
-    treesNeededPerYear,
-    solarSavedKg: Number(solarSavedKg.toFixed(1)),
-    compostSavedKg: Number(compostSavedKg.toFixed(1)),
-    peakStream,
-    streams,
-  };
-}
-
-export const CALCULATOR_PRESETS: Record<
-  'minimal' | 'moderate' | 'heavy',
-  { label: string; subtitle: string; inputs: ActivityInputs }
-> = {
-  minimal: {
-    label: 'Minimal Solar Eco',
-    subtitle: 'LEDs, transit commute, zero flights',
-    inputs: {
-      electricityKwh: 165,
-      lpgKg: 9.5,
-      petrolL: 12,
-      dieselL: 0,
-      airTravelKm: 0,
-      pngM3: 4,
-      waterM3: 11,
-      wasteKg: 18,
-      compostKg: 12,
-      evKm: 180,
-      motorcycleKm: 0,
-      transitKm: 240,
-      biomassKg: 0,
-      heatPumpKwh: 20,
-    },
-  },
-  moderate: {
-    label: 'Moderate Urban',
-    subtitle: '3-person household, mixed commute',
-    inputs: {
-      electricityKwh: 320,
-      lpgKg: 14.2,
-      petrolL: 42,
-      dieselL: 8,
-      airTravelKm: 350,
-      pngM3: 14,
-      waterM3: 18,
-      wasteKg: 34,
-      compostKg: 10,
-      evKm: 90,
-      motorcycleKm: 60,
-      transitKm: 120,
-      biomassKg: 0,
-      heatPumpKwh: 0,
-    },
-  },
-  heavy: {
-    label: 'High-Consumption',
-    subtitle: '2 vehicles, central AC & frequent flights',
-    inputs: {
-      electricityKwh: 740,
-      lpgKg: 21,
-      petrolL: 115,
-      dieselL: 45,
-      airTravelKm: 2100,
-      pngM3: 32,
-      waterM3: 32,
-      wasteKg: 62,
-      compostKg: 0,
-      evKm: 0,
-      motorcycleKm: 0,
-      transitKm: 20,
-      biomassKg: 0,
-      heatPumpKwh: 0,
-    },
-  },
-};
-
-export const QUICK_WINS_CATALOG: QuickWinAction[] = [
-  {
-    id: 'ac-24c',
-    title: 'Raise AC Thermostat by 2°C & Enable Eco Timer',
-    category: 'electricity',
-    difficulty: 'Zero Cost',
-    annualSavingsKg: 420,
-    annualSavingsUsd: 165,
-    summary: 'Setting split ACs to 24–25°C instead of 21°C cuts compressor draw by 18–24% without sacrificing thermal comfort.',
-    steps: [
-      'Set main living-room and bedroom split units to 24°C with ceiling fans on low.',
-      'Clean mesh dust filters every 30 days to recover lost airflow efficiency.',
-      'Schedule a 2:00 AM auto-sleep ramp so compressors cycle down before dawn.',
-    ],
-  },
-  {
-    id: 'induction-lpg',
-    title: 'Shift Morning Boiling & Simmering to Induction',
-    category: 'lpg',
-    difficulty: 'Low Cost',
-    annualSavingsKg: 185,
-    annualSavingsUsd: 78,
-    summary: 'Induction cooktops transfer 84% of energy directly to cookware vs. ~40% on open LPG flame.',
-    steps: [
-      'Use an induction kettle or single-zone induction hob for tea, coffee, and boiling water.',
-      'Cover pots with tight-fitting lids to trim cooking duration by up to 30%.',
-      'Batch-cook lentils and grains with a pressure cooker twice weekly.',
-    ],
-  },
-  {
-    id: 'transit-twice-weekly',
-    title: 'Swap 2 Solo Car Commutes Weekly for Metro / Carpool',
-    category: 'petrol',
-    difficulty: 'Zero Cost',
-    annualSavingsKg: 540,
-    annualSavingsUsd: 310,
-    summary: 'Replacing ~45 km/week of urban petrol driving with metro rail or shared rides slashes tailpipe CO₂e by over 75%.',
-    steps: [
-      'Identify two recurring mid-week trips within 12 km of a metro or bus corridor.',
-      'Maintain tire pressure at manufacturer PSI monthly to save 3–4% on remaining drives.',
-      'Combine weekend errands into a single warm-engine loop.',
-    ],
-  },
-  {
-    id: 'home-compost',
-    title: 'Divert Kitchen Organics into Balcony Aerobic Composting',
-    category: 'waste',
-    difficulty: 'Low Cost',
-    annualSavingsKg: 192,
-    annualSavingsUsd: 42,
-    summary: 'Diverting wet food scraps prevents anaerobic landfill methane and earns -0.40 kg CO₂e/kg soil carbon credit.',
-    steps: [
-      'Keep a covered 5L countertop caddy for fruit peels, coffee grounds, and vegetable trimmings.',
-      'Layer greens with dry shredded cardboard or cocopeat in a two-tier aerated bin.',
-      'Harvest dark nutrient-rich compost every 45 days for balcony or courtyard planters.',
-    ],
-  },
-  {
-    id: 'rooftop-solar-3kw',
-    title: 'Install 3 kW Grid-Tied Rooftop Solar Array',
-    category: 'electricity',
-    difficulty: 'Upgrade',
-    annualSavingsKg: 2880,
-    annualSavingsUsd: 620,
-    summary: 'Generates ~360 kWh/month on average, offsetting 65–95% of daytime household grid demand.',
-    steps: [
-      'Audit south-facing unshaded roof area (~25 m² needed for 3 kW monocrystalline panels).',
-      'Apply for residential net-metering approval through your local electricity utility.',
-      'Monitor hourly generation vs. evening load to run laundry and dishwashing at solar peak.',
-    ],
-  },
-  {
-    id: 'train-short-haul',
-    title: 'Replace 1 Short-Haul Flight per Year with High-Speed Rail',
-    category: 'airTravel',
-    difficulty: 'Zero Cost',
-    annualSavingsKg: 260,
-    annualSavingsUsd: 95,
-    summary: 'Intercity trips under 700 km emit up to 5x less CO₂e per passenger by electric rail than short-haul jet flights.',
-    steps: [
-      'Check overnight or express rail corridors for regional business or family trips.',
-      'Book direct non-stop flights when flying long-haul to avoid high-burn takeoffs.',
-      'Bundle multi-city visits into a single itinerary.',
-    ],
-  },
-  {
-    id: 'aerators-cold-wash',
-    title: 'Fit Low-Flow Tap Aerators & Wash Laundry Cold',
-    category: 'water',
-    difficulty: 'Low Cost',
-    annualSavingsKg: 148,
-    annualSavingsUsd: 88,
-    summary: '90% of washing machine electricity goes to heating water; 30°C cycles plus 4 L/min aerators save both water and kWh.',
-    steps: [
-      'Screw 4 L/min laminar aerators onto kitchen and bathroom faucets in under 10 minutes.',
-      'Default washing machine cycles to 20°C–30°C cold eco-wash with full drum loads.',
-      'Capture RO purifier reject water for floor mopping and garden irrigation.',
-    ],
-  },
-  {
-    id: 'vampire-standby',
-    title: 'Eliminate Phantom Standby Loads with Smart Power Strips',
-    category: 'electricity',
-    difficulty: 'Low Cost',
-    annualSavingsKg: 195,
-    annualSavingsUsd: 72,
-    summary: 'Set-top boxes, gaming consoles, desktop monitors, and chargers draw 7–11% of total residential electricity while idle.',
-    steps: [
-      'Group entertainment center and home-office peripherals onto master-controlled power strips.',
-      'Enable automatic laptop/desktop hibernation after 15 minutes of inactivity.',
-      'Swap remaining halogen or CFL bulbs for 9W warm-white LEDs.',
-    ],
-  },
-];
-
-export const DAILY_HABITS: HabitItem[] = [
-  { id: 'ac-eco', label: 'Keep AC at 24°C+ & open cross-ventilation', impactKgDay: 1.4, stream: 'electricity' },
-  { id: 'unplug-standby', label: 'Switch off standby plugs before sleep', impactKgDay: 0.6, stream: 'electricity' },
-  { id: 'green-commute', label: 'Walk, cycle, or take transit for errands', impactKgDay: 2.1, stream: 'petrol' },
-  { id: 'compost-scraps', label: 'Separate kitchen organics for compost bin', impactKgDay: 0.5, stream: 'waste' },
-  { id: 'cold-laundry', label: 'Run cold-water full-load laundry wash', impactKgDay: 0.8, stream: 'water' },
-  { id: 'lid-cooking', label: 'Use pressure lid & batch cooking on stove', impactKgDay: 0.4, stream: 'lpg' },
-];
-
-export function buildSeedAudits(uid: string, regionId: RegionId = 'IN'): CarbonAudit[] {
-  const baseMonths: Array<{
-    month: string;
+  const rawCategories: Array<{
+    key: EmissionCategoryKey;
     label: string;
-    solarOffsetPct: number;
-    members: number;
-    inputs: ActivityInputs;
-    notes: string;
+    kg: number;
+    budgetWeight: number;
   }> = [
+    { key: 'electricity', label: 'Electricity & Grid', kg: electricityKg, budgetWeight: 0.28 },
+    { key: 'cookingHeating', label: 'Cooking & Heating', kg: cookingHeatingKg, budgetWeight: 0.24 },
+    { key: 'mobility', label: 'Transport & Mobility', kg: mobilityKg, budgetWeight: 0.36 },
+    { key: 'waterWaste', label: 'Water & Waste', kg: waterWasteKg, budgetWeight: 0.12 },
+  ];
+
+  const categories = {} as Record<EmissionCategoryKey, CategoryBreakdownItem>;
+  const categoryList: CategoryBreakdownItem[] = rawCategories.map((c) => {
+    const sharePercent = totalKgCO2e > 0 ? (c.kg / totalKgCO2e) * 100 : 0;
+    const item: CategoryBreakdownItem = {
+      key: c.key,
+      label: c.label,
+      kgCO2e: Number(c.kg.toFixed(2)),
+      displayValue: Number((c.kg * mult).toFixed(1)),
+      sharePercent: Number(sharePercent.toFixed(1)),
+      fairShareBudgetKg: Number((parisTargetTotalKg * c.budgetWeight).toFixed(1)),
+    };
+    categories[c.key] = item;
+    return item;
+  });
+
+  const sortedByKg = [...categoryList].sort((a, b) => b.kgCO2e - a.kgCO2e);
+  const peakCategory = sortedByKg[0] || categoryList[0];
+
+  // GHG Protocol Scope 1 / Scope 2 / Scope 3 breakdown (sums exactly to totalKgCO2e)
+  // Scope 1: Direct combustion from household-controlled stationary & mobile sources
+  const scope1Kg =
+    (inputs.lpgKg || 0) * EMISSION_FACTORS.cookingHeating.lpgKgPerKg +
+    (inputs.heatingOilKeroseneLitres || 0) * EMISSION_FACTORS.cookingHeating.keroseneKgPerLitre +
+    (inputs.biomassFirewoodKg || 0) * EMISSION_FACTORS.cookingHeating.biomassKgPerKg +
+    (inputs.naturalGasM3 || 0) * EMISSION_FACTORS.cookingHeating.pngKgPerM3 +
+    (inputs.petrolLitres || 0) * EMISSION_FACTORS.mobility.petrolKgPerLitre +
+    (inputs.dieselLitres || 0) * EMISSION_FACTORS.mobility.dieselKgPerLitre;
+
+  // Scope 2: Indirect emissions from purchased grid electricity (including electric heat pump & EV charging)
+  const scope2Kg =
+    netGridKwh * gridFactor +
+    (inputs.heatPumpInductionKwh || 0) * gridFactor +
+    (inputs.evKm || 0) * EMISSION_FACTORS.mobility.evKwhPerKm * gridFactor;
+
+  // Scope 3: Other indirect value-chain emissions (aviation, transit, motorcycle, municipal water, net waste)
+  const scope3Kg =
+    (inputs.motorcycleKm || 0) * EMISSION_FACTORS.mobility.motorcycleKgPerKm +
+    (inputs.publicTransitKm || 0) * EMISSION_FACTORS.mobility.publicTransitKgPerKm +
+    (inputs.aviationKm || 0) * EMISSION_FACTORS.mobility.aviationKgPerKm +
+    streamWaterKg +
+    streamWasteKg;
+
+  const rawScopes: Array<{ key: ScopeKey; title: string; subtitle: string; kg: number }> = [
     {
-      month: '2026-06',
-      label: 'June 2026',
-      solarOffsetPct: 10,
-      members: 3,
-      inputs: {
-        electricityKwh: 410,
-        lpgKg: 16.5,
-        petrolL: 58,
-        dieselL: 10,
-        airTravelKm: 620,
-        pngM3: 15,
-        waterM3: 22,
-        wasteKg: 42,
-        compostKg: 4,
-        evKm: 0,
-        motorcycleKm: 80,
-        transitKm: 60,
-        biomassKg: 0,
-      },
-      notes: 'Summer cooling peak with regional short-haul flight.',
+      key: 'scope1',
+      title: 'Scope 1 – Direct Emissions',
+      subtitle: 'LPG, PNG, petrol, diesel & biomass',
+      kg: scope1Kg,
     },
     {
-      month: '2026-07',
-      label: 'July 2026',
-      solarOffsetPct: 15,
-      members: 3,
-      inputs: {
-        electricityKwh: 385,
-        lpgKg: 15.8,
-        petrolL: 52,
-        dieselL: 8,
-        airTravelKm: 0,
-        pngM3: 14,
-        waterM3: 20,
-        wasteKg: 38,
-        compostKg: 8,
-        evKm: 40,
-        motorcycleKm: 65,
-        transitKm: 90,
-        biomassKg: 0,
-      },
-      notes: 'Started home kitchen composting and shifted 1 commute/week to metro.',
+      key: 'scope2',
+      title: 'Scope 2 – Indirect Emissions',
+      subtitle: 'Purchased electricity, heat pump & EV',
+      kg: scope2Kg,
     },
     {
-      month: '2026-08',
-      label: 'August 2026',
-      solarOffsetPct: 20,
-      members: 3,
-      inputs: {
-        electricityKwh: 355,
-        lpgKg: 14.2,
-        petrolL: 46,
-        dieselL: 6,
-        airTravelKm: 0,
-        pngM3: 12,
-        waterM3: 19,
-        wasteKg: 35,
-        compostKg: 11,
-        evKm: 80,
-        motorcycleKm: 50,
-        transitKm: 115,
-        biomassKg: 0,
-      },
-      notes: 'AC set to 24°C baseline; added smart plugs for office desk.',
-    },
-    {
-      month: '2026-09',
-      label: 'September 2026',
-      solarOffsetPct: 25,
-      members: 3,
-      inputs: {
-        electricityKwh: 328,
-        lpgKg: 14.0,
-        petrolL: 39,
-        dieselL: 4,
-        airTravelKm: 410,
-        pngM3: 11,
-        waterM3: 18,
-        wasteKg: 32,
-        compostKg: 13,
-        evKm: 110,
-        motorcycleKm: 45,
-        transitKm: 130,
-        biomassKg: 0,
-      },
-      notes: 'Family rail-plus-flight autumn trip; strong solar generation.',
-    },
-    {
-      month: '2026-10',
-      label: 'October 2026',
-      solarOffsetPct: 30,
-      members: 3,
-      inputs: {
-        electricityKwh: 295,
-        lpgKg: 12.8,
-        petrolL: 34,
-        dieselL: 0,
-        airTravelKm: 0,
-        pngM3: 10,
-        waterM3: 16,
-        wasteKg: 29,
-        compostKg: 15,
-        evKm: 145,
-        motorcycleKm: 35,
-        transitKm: 160,
-        biomassKg: 0,
-      },
-      notes: 'Festival month — zero diesel deliveries and 30% rooftop solar offset.',
-    },
-    {
-      month: '2026-11',
-      label: 'November 2026',
-      solarOffsetPct: 35,
-      members: 3,
-      inputs: {
-        electricityKwh: 268,
-        lpgKg: 11.9,
-        petrolL: 28,
-        dieselL: 0,
-        airTravelKm: 0,
-        pngM3: 9,
-        waterM3: 15,
-        wasteKg: 26,
-        compostKg: 16,
-        evKm: 170,
-        motorcycleKm: 25,
-        transitKm: 190,
-        biomassKg: 0,
-      },
-      notes: 'Active billing cycle tracking well below regional average.',
+      key: 'scope3',
+      title: 'Scope 3 – Other Indirect Emissions',
+      subtitle: 'Flights, transit, water & net waste',
+      kg: scope3Kg,
     },
   ];
 
-  return baseMonths.map((item) => {
-    const calc = computeAuditBreakdown(item.inputs, regionId, item.members, item.solarOffsetPct);
-    const ts = `${item.month}-15T10:00:00.000Z`;
-    return {
-      id: `audit_${item.month.replace('-', '_')}`,
-      uid,
-      month: item.month,
-      label: item.label,
-      regionId,
-      members: item.members,
-      solarOffsetPct: item.solarOffsetPct,
-      ...item.inputs,
-      totalKgCo2e: calc.totalKgCo2e,
-      notes: item.notes,
-      createdAtIso: ts,
-      updatedAtIso: ts,
+  const scopes = {} as Record<ScopeKey, ScopeBreakdownItem>;
+  const scopeList: ScopeBreakdownItem[] = rawScopes.map((s) => {
+    const sharePercent = totalKgCO2e > 0 ? (s.kg / totalKgCO2e) * 100 : 0;
+    const item: ScopeBreakdownItem = {
+      key: s.key,
+      title: s.title,
+      subtitle: s.subtitle,
+      kgCO2e: Number(s.kg.toFixed(2)),
+      displayValue: Number((s.kg * mult).toFixed(1)),
+      sharePercent: Number(sharePercent.toFixed(1)),
     };
+    scopes[s.key] = item;
+    return item;
   });
-}
 
-export function buildEmptyAudit(
-  uid: string,
-  regionId: RegionId = 'IN',
-  members = 3,
-  solarOffsetPct = 0
-): CarbonAudit {
-  const now = new Date();
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const label = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  const nowIso = now.toISOString();
+  // Transparent Offset / Avoided Emissions calculation
+  const baseGridFactor =
+    typeof inputs.customGridFactorKgPerKwh === 'number' && inputs.customGridFactorKgPerKwh >= 0
+      ? inputs.customGridFactorKgPerKwh
+      : preset.factorKgPerKwh;
+  const solarRatio = Math.min(100, Math.max(0, inputs.solarOffsetPercent || 0)) / 100;
+  const grossKwhForSolar =
+    Math.max(0, inputs.electricityKwh || 0) +
+    Math.max(0, inputs.heatPumpInductionKwh || 0) +
+    Math.max(0, inputs.evKm || 0) * EMISSION_FACTORS.mobility.evKwhPerKm;
+  const solarNetMeteringAvoidedKg = Math.min(
+    grossKwhForSolar,
+    Math.max(0, inputs.solarNetMeteringKwh || 0)
+  ) * gridFactor;
+  const solarPercentAvoidedKg =
+    Math.max(0, grossKwhForSolar - Math.max(0, inputs.solarNetMeteringKwh || 0)) *
+    baseGridFactor *
+    solarRatio;
+  const solarAvoidedKg = Math.max(0, solarNetMeteringAvoidedKg + solarPercentAvoidedKg);
+  const compostAvoidedKg = Math.max(0, Math.min(grossWasteKgCO2, Math.abs(compostCreditKgCO2)));
+  const totalAvoidedKg = solarAvoidedKg + compostAvoidedKg;
+
+  const offsets: OffsetSummary = {
+    solarAvoidedKg: Number(solarAvoidedKg.toFixed(2)),
+    compostAvoidedKg: Number(compostAvoidedKg.toFixed(2)),
+    totalAvoidedKg: Number(totalAvoidedKg.toFixed(2)),
+    displayTotalAvoided: Number((totalAvoidedKg * mult).toFixed(1)),
+  };
+
+  const nationalAveragePerCapitaKg = preset.nationalMonthlyPerCapitaKg;
+  const vsNationalAveragePercent =
+    nationalAveragePerCapitaKg > 0
+      ? ((perCapitaKgCO2e - nationalAveragePerCapitaKg) / nationalAveragePerCapitaKg) * 100
+      : 0;
+
+  const parisRatio = Number((perCapitaKgCO2e / parisTargetPerCapitaKg).toFixed(2));
+  const parisScoreStatus: 'aligned' | 'moderate' | 'high' =
+    perCapitaKgCO2e <= parisTargetPerCapitaKg
+      ? 'aligned'
+      : perCapitaKgCO2e <= parisTargetPerCapitaKg * 1.4
+      ? 'moderate'
+      : 'high';
+
   return {
-    id: `audit_${month.replace('-', '_')}`,
-    uid,
-    month,
-    label,
-    regionId,
-    members: Math.max(1, members),
-    solarOffsetPct: Math.min(100, Math.max(0, solarOffsetPct)),
-    electricityKwh: 0,
-    lpgKg: 0,
-    petrolL: 0,
-    dieselL: 0,
-    airTravelKm: 0,
-    pngM3: 0,
-    waterM3: 0,
-    wasteKg: 0,
-    compostKg: 0,
-    evKm: 0,
-    motorcycleKm: 0,
-    transitKm: 0,
-    biomassKg: 0,
-    heatPumpKwh: 0,
-    totalKgCo2e: 0,
-    notes: '',
-    createdAtIso: nowIso,
-    updatedAtIso: nowIso,
+    totalKgCO2e: Number(totalKgCO2e.toFixed(2)),
+    totalDisplay: Number((totalKgCO2e * mult).toFixed(1)),
+    perCapitaKgCO2e: Number(perCapitaKgCO2e.toFixed(2)),
+    perCapitaDisplay: Number((perCapitaKgCO2e * mult).toFixed(1)),
+    effectiveGridFactorKgPerKwh: gridFactor,
+    streams,
+    streamList,
+    peakStream,
+    categories,
+    categoryList,
+    peakCategory,
+    scopes,
+    scopeList,
+    offsets,
+    parisTargetPerCapitaKg,
+    parisTargetTotalKg,
+    parisAlignmentRatio: parisRatio,
+    parisScoreStatus,
+    isParisAligned: perCapitaKgCO2e <= parisTargetPerCapitaKg,
+    nationalAveragePerCapitaKg,
+    vsNationalAveragePercent: Number(vsNationalAveragePercent.toFixed(1)),
+    unitLabel: unitSystem === 'imperial' ? 'lbs CO₂e' : 'kg CO₂e',
   };
 }
 
+/**
+ * Validates and clamps household activity inputs, surfacing clear errors for invalid values
+ * and non-blocking warnings for unusually high monthly consumption readings.
+ */
+export function validateActivityInputs(inputs: ActivityInputsMetric): InputValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const clampNonNegative = (val: unknown, label: string, max?: number): number => {
+    const num = typeof val === 'number' ? val : Number(val);
+    if (!Number.isFinite(num)) {
+      errors.push(`${label} must be a valid number.`);
+      return 0;
+    }
+    if (num < 0) {
+      errors.push(`${label} cannot be negative.`);
+      return 0;
+    }
+    if (typeof max === 'number' && num > max) {
+      warnings.push(`${label} (${num}) is unusually high; please double-check the unit.`);
+    }
+    return num;
+  };
+
+  const sanitized: ActivityInputsMetric = {
+    ...inputs,
+    electricityKwh: clampNonNegative(inputs.electricityKwh, 'Electricity (kWh)', 5000),
+    solarNetMeteringKwh: clampNonNegative(inputs.solarNetMeteringKwh, 'Solar net metering (kWh)', 5000),
+    lpgKg: clampNonNegative(inputs.lpgKg, 'Cooking gas LPG (kg)', 200),
+    naturalGasM3: clampNonNegative(inputs.naturalGasM3, 'Natural gas (m³)', 1000),
+    heatingOilKeroseneLitres: clampNonNegative(
+      inputs.heatingOilKeroseneLitres,
+      'Heating oil / kerosene (L)',
+      1000
+    ),
+    biomassFirewoodKg: clampNonNegative(inputs.biomassFirewoodKg, 'Biomass / firewood (kg)', 1000),
+    heatPumpInductionKwh: clampNonNegative(
+      inputs.heatPumpInductionKwh,
+      'Heat pump / induction (kWh)',
+      3000
+    ),
+    petrolLitres: clampNonNegative(inputs.petrolLitres, 'Petrol (L)', 1500),
+    dieselLitres: clampNonNegative(inputs.dieselLitres, 'Diesel (L)', 1500),
+    evKm: clampNonNegative(inputs.evKm, 'EV distance (km)', 10000),
+    motorcycleKm: clampNonNegative(inputs.motorcycleKm, 'Motorcycle distance (km)', 10000),
+    publicTransitKm: clampNonNegative(inputs.publicTransitKm, 'Public transit distance (km)', 15000),
+    aviationKm: clampNonNegative(inputs.aviationKm, 'Air travel (p-km)', 100000),
+    waterM3: clampNonNegative(inputs.waterM3, 'Water consumption (m³)', 500),
+    solidWasteKg: clampNonNegative(inputs.solidWasteKg, 'Solid waste (kg)', 1000),
+    compostedWasteKg: clampNonNegative(inputs.compostedWasteKg, 'Composted waste (kg)', 1000),
+    solarOffsetPercent: Math.min(
+      100,
+      clampNonNegative(inputs.solarOffsetPercent, 'Solar offset (%)', 100)
+    ),
+    householdMembers: Math.max(
+      1,
+      Math.round(clampNonNegative(inputs.householdMembers, 'Household members', 20) || 1)
+    ),
+  };
+
+  if (sanitized.compostedWasteKg > sanitized.solidWasteKg) {
+    warnings.push('Composted waste exceeds total waste; composting credit is capped at total waste.');
+  }
+
+  if (
+    sanitized.solarNetMeteringKwh >
+    sanitized.electricityKwh + sanitized.heatPumpInductionKwh
+  ) {
+    warnings.push('Solar net metering exceeds grid electricity; net grid draw is floored at 0 kWh.');
+  }
+
+  return {
+    sanitized,
+    errors,
+    warnings,
+    isValid: errors.length === 0,
+  };
+}
+
+export function toDisplayUnit(
+  metricVal: number,
+  field:
+    | 'mass'
+    | 'liquidFuel'
+    | 'naturalGas'
+    | 'waterVolume'
+    | 'distance'
+    | 'area'
+    | 'kwh',
+  unitSystem: UnitSystem
+): number {
+  if (unitSystem === 'metric' || field === 'kwh') {
+    return Number(metricVal.toFixed(1));
+  }
+  switch (field) {
+    case 'mass':
+      return Number((metricVal * CONVERSIONS.KG_TO_LBS).toFixed(1));
+    case 'liquidFuel':
+      return Number((metricVal * CONVERSIONS.LITRE_TO_GAL).toFixed(1));
+    case 'naturalGas':
+      return Number((metricVal * CONVERSIONS.M3_TO_THERM).toFixed(1));
+    case 'waterVolume':
+      return Number((metricVal * CONVERSIONS.M3_WATER_TO_GAL).toFixed(0));
+    case 'distance':
+      return Number((metricVal * CONVERSIONS.KM_TO_MILES).toFixed(1));
+    case 'area':
+      return Number((metricVal * CONVERSIONS.M2_TO_SQFT).toFixed(0));
+    default:
+      return metricVal;
+  }
+}
+
+export function fromDisplayUnit(
+  displayVal: number,
+  field:
+    | 'mass'
+    | 'liquidFuel'
+    | 'naturalGas'
+    | 'waterVolume'
+    | 'distance'
+    | 'area'
+    | 'kwh',
+  unitSystem: UnitSystem
+): number {
+  if (unitSystem === 'metric' || field === 'kwh') {
+    return displayVal;
+  }
+  switch (field) {
+    case 'mass':
+      return displayVal / CONVERSIONS.KG_TO_LBS;
+    case 'liquidFuel':
+      return displayVal / CONVERSIONS.LITRE_TO_GAL;
+    case 'naturalGas':
+      return displayVal / CONVERSIONS.M3_TO_THERM;
+    case 'waterVolume':
+      return displayVal / CONVERSIONS.M3_WATER_TO_GAL;
+    case 'distance':
+      return displayVal / CONVERSIONS.KM_TO_MILES;
+    case 'area':
+      return displayVal / CONVERSIONS.M2_TO_SQFT;
+    default:
+      return displayVal;
+  }
+}
+
+export function formatEmissionMass(kgValue: number, unitSystem: UnitSystem, locale = 'en-US'): string {
+  const val = unitSystem === 'imperial' ? kgValue * CONVERSIONS.KG_TO_LBS : kgValue;
+  return new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 0,
+  }).format(val);
+}
+
+export function formatCurrency(usdAmount: number, currencyCode: CurrencyCode): string {
+  const cfg = CURRENCIES[currencyCode] || CURRENCIES.USD;
+  const converted = usdAmount * cfg.rateFromUSD;
+  try {
+    return new Intl.NumberFormat(cfg.locale, {
+      style: 'currency',
+      currency: cfg.code,
+      maximumFractionDigits: cfg.rateFromUSD > 50 ? 0 : 2,
+    }).format(converted);
+  } catch {
+    return `${cfg.symbol}${converted.toFixed(cfg.rateFromUSD > 50 ? 0 : 2)}`;
+  }
+}
