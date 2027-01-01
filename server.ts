@@ -5,14 +5,42 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import {
+  createMetricsTracker,
+  createRateLimiter,
+  createRequestLogger,
+  globalErrorHandler,
+  logError,
+  logEvent,
+} from './server/observability';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const metrics = createMetricsTracker();
 
+// Trust first proxy (Render/Vercel/Cloud Run) so req.ip reflects the real client IP for rate limiting & logs
+app.set('trust proxy', 1);
+app.use(createRequestLogger(metrics));
 app.use(express.json({ limit: '1mb' }));
+
+// Rate limiters: protect API & sensitive auth/AI endpoints with HTTP 429 Too Many Requests
+const generalApiLimiter = createRateLimiter({
+  name: 'api-general',
+  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 60_000,
+  maxRequests: Number(process.env.RATE_LIMIT_MAX) || 120,
+});
+const sensitiveEndpointLimiter = createRateLimiter({
+  name: 'auth-and-ai',
+  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 60_000,
+  maxRequests: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+});
+
+app.use('/api', generalApiLimiter);
+app.use('/api/auth', sensitiveEndpointLimiter);
+app.use('/api/local-eco-hubs', sensitiveEndpointLimiter);
 
 // --- Security Question & Household Recovery Store (salted scrypt hashes, never plaintext) ---
 interface RecoveryRecord {
@@ -111,7 +139,7 @@ app.post('/api/auth/recovery/register', async (req, res) => {
 
     return res.json({ ok: true });
   } catch (error: any) {
-    console.error('Error registering security recovery:', error);
+    logError('Error registering security recovery', error, { requestId: (req as any).requestId });
     return res.status(500).json({ error: 'Unable to save security question.' });
   }
 });
@@ -179,7 +207,7 @@ app.post('/api/auth/household/register', async (req, res) => {
       question: cleanQuestion,
     });
   } catch (error) {
-    console.error('Error registering household account:', error);
+    logError('Error registering household account', error, { requestId: (req as any).requestId });
     return res.status(500).json({ error: 'Unable to register household account.' });
   }
 });
@@ -221,7 +249,7 @@ app.post('/api/auth/household/login', async (req, res) => {
       question: record.question,
     });
   } catch (error) {
-    console.error('Error signing in household account:', error);
+    logError('Error signing in household account', error, { requestId: (req as any).requestId });
     return res.status(500).json({ error: 'Unable to sign in.' });
   }
 });
@@ -270,7 +298,7 @@ app.post('/api/auth/household/reset-password', async (req, res) => {
       message: 'Password changed successfully. Please sign in with your new password.',
     });
   } catch (error) {
-    console.error('Error resetting household password:', error);
+    logError('Error resetting household password', error, { requestId: (req as any).requestId });
     return res.status(500).json({ ok: false, error: 'Failed to update password.' });
   }
 });
@@ -293,7 +321,7 @@ app.post('/api/auth/recovery/question', async (req, res) => {
       hasLocalPassword: Boolean(record.passwordHash),
     });
   } catch (error) {
-    console.error('Error fetching security question:', error);
+    logError('Error fetching security question', error, { requestId: (req as any).requestId });
     return res.status(500).json({ found: false, error: 'Unable to look up security question.' });
   }
 });
@@ -353,7 +381,7 @@ app.post('/api/auth/recovery/verify', async (req, res) => {
       hasLocalPassword: Boolean(record.passwordHash),
     });
   } catch (error) {
-    console.error('Error verifying security answer:', error);
+    logError('Error verifying security answer', error, { requestId: (req as any).requestId });
     return res.status(500).json({ verified: false, error: 'Failed to verify security answer.' });
   }
 });
@@ -460,7 +488,7 @@ app.post('/api/local-eco-hubs', async (req, res) => {
       places: mapPlaces,
     });
   } catch (error: any) {
-    console.error('Error querying Google Maps grounding:', error);
+    logError('Error querying Google Maps grounding', error, { requestId: (req as any).requestId });
     return res.status(500).json({
       error: error?.message || 'Failed to fetch local eco-hub recommendations.',
     });
@@ -468,7 +496,28 @@ app.post('/api/local-eco-hubs', async (req, res) => {
 });
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true });
+  const snap = metrics.snapshot();
+  res.status(snap.status === 'degraded' ? 503 : 200).json({
+    ok: snap.status === 'ok',
+    status: snap.status,
+    uptimeSeconds: snap.uptimeSeconds,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Metrics endpoint for monitoring response times, 4xx/5xx error rates, and 429 rejections.
+// If METRICS_TOKEN is set in production, require Authorization: Bearer <METRICS_TOKEN> (or x-metrics-token).
+app.get('/api/metrics', (req, res) => {
+  const requiredToken = process.env.METRICS_TOKEN?.trim();
+  if (requiredToken) {
+    const authHeader = req.headers.authorization || '';
+    const tokenHeader = String(req.headers['x-metrics-token'] || '');
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (bearer !== requiredToken && tokenHeader !== requiredToken) {
+      return res.status(401).json({ error: 'Unauthorized metrics request.' });
+    }
+  }
+  return res.json(metrics.snapshot());
 });
 
 async function startServer() {
@@ -487,9 +536,25 @@ async function startServer() {
     });
   }
 
+  app.use(globalErrorHandler);
+
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`EcoTrack server running on http://0.0.0.0:${PORT}`);
+    logEvent('info', `EcoTrack server running on http://0.0.0.0:${PORT}`, {
+      meta: {
+        env: process.env.NODE_ENV || 'development',
+        rateLimitMax: Number(process.env.RATE_LIMIT_MAX) || 120,
+        authRateLimitMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+        slowRequestThresholdMs: Number(process.env.SLOW_REQUEST_MS) || 1000,
+      },
+    });
   });
 }
+
+process.on('unhandledRejection', (reason) => {
+  logError('Unhandled promise rejection', reason);
+});
+process.on('uncaughtException', (err) => {
+  logError('Uncaught exception', err);
+});
 
 startServer();
